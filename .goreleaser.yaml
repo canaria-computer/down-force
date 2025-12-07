@@ -12,9 +12,7 @@ builds:
     main: ./main.go
     ldflags:
       - -s -w
-      - -X main.version={{.Version}}
-      - -X main.commit={{.Commit}}
-      - -X main.date={{.Date}}
+      - -X github.com/canaria-computer/down-force/cmd.version={{.Version}}
     env:
       - CGO_ENABLED=0
     goos:
@@ -53,7 +51,7 @@ changelog:
 
 release:
   github:
-    owner: <your-username>
+    owner: canaria-computer
     name: down-force
   draft: false
   prerelease: auto

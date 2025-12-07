@@ -938,3 +938,7 @@ export DOWNFORCE_MAX_PARALLEL=6
 - golang.org/x/image@latest
 - github.com/charmbracelet/log@latest
 - github.com/charmbracelet/huh@latest
+
+## 12. コンパイル
+
+`go build -ldflags '-X github.com/canaria-computer/down-force/cmd.version=0.0.0' main.go`
