@@ -6,7 +6,9 @@ package cmd
 
 import (
 	"fmt"
+	"log"
 
+	"github.com/go-rod/rod"
 	"github.com/spf13/cobra"
 )
 
@@ -22,6 +24,20 @@ This application is a tool to generate the needed files
 to quickly create a Cobra application.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		fmt.Println("lite called")
+		// PoC implementation
+		targetURL := "https://www.google.com"
+		fmt.Printf("Target URL: %s\n", targetURL)
+
+		browser := rod.New().MustConnect()
+		defer browser.MustClose()
+
+		page := browser.MustPage(targetURL)
+		page.MustWaitLoad()
+
+		screenshotPath := "screenshot.png"
+		page.MustScreenshot(screenshotPath)
+
+		log.Printf("Screenshot saved to %s", screenshotPath)
 	},
 }
 
