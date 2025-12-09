@@ -258,6 +258,14 @@ func fetchIPFromMultipleSources(isIPv6 bool) (map[string]string, error) {
 	ipMap := make(map[string]string)
 	for res := range results {
 		if res.err == nil {
+			// If fetching IPv6, verify the result is actually an IPv6 address
+			if isIPv6 {
+				// IPv6 addresses contain colons (:)
+				if !strings.Contains(res.ip, ":") {
+					log.Warn("Warning: IP provider %s returned IPv4 address when IPv6 was requested: %s", res.provider, res.ip)
+					continue
+				}
+			}
 			ipMap[res.provider] = res.ip
 		} else {
 			log.Warn("Warning: IP provider %s failed: %v", res.provider, res.err)

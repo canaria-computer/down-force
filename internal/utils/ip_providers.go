@@ -29,7 +29,7 @@ var IPProviders = []IPProvider{
 	{
 		Name:        "ipify",
 		IPv4URL:     "https://api.ipify.org?format=json",
-		IPv6URL:     "https://api64.ipify.org?format=json",
+		IPv6URL:     "https://api6.ipify.org?format=json",
 		NeedsCurlUA: false,
 		ParseFunc:   parseIPifyResponse,
 		Priority:    1,
