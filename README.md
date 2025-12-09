@@ -136,88 +136,9 @@ parallelism:
   max_concurrent_browsers: 6  # 同時実行UA数
 ```
 
-### 2.3 JSONスキーマ (schema/evidence.schema.json)
+### 2.3 JSONスキーマ
 
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/your-org/down-force/schema/evidence.schema.json",
-  "title": "Evidence Configuration",
-  "description": "Configuration file for phishing evidence collection",
-  "type": "object",
-  "required": ["version", "target", "user_agents"],
-  "properties": {
-    "version": {
-      "type": "string",
-      "pattern": "^\\d+\\.\\d+$",
-      "description": "Schema version"
-    },
-    "report_id": {
-      "type": "string",
-      "description": "Optional case ID for tracking"
-    },
-    "target": {
-      "type": "object",
-      "required": ["url", "brand", "legitimate_domain"],
-      "properties": {
-        "url": {
-          "type": "string",
-          "format": "uri",
-          "description": "Phishing URL to investigate"
-        },
-        "brand": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Brand being impersonated"
-        },
-        "legitimate_url": {
-          "type": "string",
-          "format": "uri",
-          "description": "Official website URL"
-        },
-        "legitimate_domain": {
-          "type": "string",
-          "pattern": "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
-          "description": "Official domain name"
-        }
-      }
-    },
-    "user_agents": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["name"],
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "User agent name (valid as directory name)"
-          },
-          "user_agent_string": {
-            "type": "string",
-            "description": "Custom user agent string"
-          },
-          "viewport_width": {
-            "type": "integer",
-            "minimum": 320,
-            "maximum": 7680
-          },
-          "viewport_height": {
-            "type": "integer",
-            "minimum": 240,
-            "maximum": 4320
-          }
-        }
-      }
-    },
-    "notes": {
-      "type": "string",
-      "description": "Additional notes about the case"
-    }
-  }
-}
-```
+OK.
 
 ### 2.4 組み込みUser Agent定義
 
@@ -596,7 +517,8 @@ down-force complete <config-file>
     ├─ ドメインRDAP
     ├─ IP WHOIS
     ├─ IP RDAP
-    └─ IPv6 RDAP（該当時）
+    ├─ IPv6 RDAP（該当時）
+    ├─────→ Domain Status: Hold 状態の場合停止 (例: `clientHold`/ `AbuseHold`の場合終了)
     ↓
 11. Abuse連絡先抽出
     ↓
@@ -635,42 +557,7 @@ func CaptureInitialHTML(page *rod.Page) (string, error) {
 
 ### 5.3 アクセス情報自動取得
 
-```go
-// internal/utils/access_info.go
-
-type AccessInfo struct {
-    FromIPv4     string    `json:"from_ipv4"`
-    FromIPv6     string    `json:"from_ipv6,omitempty"`
-    Location     string    `json:"location,omitempty"`
-    Country      string    `json:"country"`
-    City         string    `json:"city,omitempty"`
-    ASN          string    `json:"asn,omitempty"`
-    ISP          string    `json:"isp,omitempty"`
-    Timestamp    time.Time `json:"timestamp"`
-}
-
-func GetAccessInfo() (*AccessInfo, error) {
-    // 1. IPv4取得
-    ipv4, _ := getPublicIPv4() // api.ipify.org など
-
-    // 2. IPv6取得（利用可能な場合）
-    ipv6, _ := getPublicIPv6() // api64.ipify.org など
-
-    // 3. GeoIP情報取得
-    geoInfo, _ := getGeoIPInfo(ipv4) // ipapi.co など
-
-    return &AccessInfo{
-        FromIPv4:  ipv4,
-        FromIPv6:  ipv6,
-        Location:  geoInfo.City + ", " + geoInfo.Country,
-        Country:   geoInfo.Country,
-        City:      geoInfo.City,
-        ASN:       geoInfo.ASN,
-        ISP:       geoInfo.ISP,
-        Timestamp: time.Now(),
-    }, nil
-}
-```
+OK.
 
 ## 6. Report.md テンプレート
 
@@ -678,8 +565,7 @@ func GetAccessInfo() (*AccessInfo, error) {
 # Phishing Report
 
 **Report ID:** ${REPORT_ID}
-**Generated:** ${GENERATED_AT}
-**Tool Version:** down-force ${VERSION}
+**Created At:** ${GENERATED_AT}
 
 ---
 
