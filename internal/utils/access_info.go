@@ -83,7 +83,7 @@ type apiError struct {
 }
 
 func (e *apiError) Error() string {
-	return fmt.Sprint("api error from %s: %s", e.Provider, e.Message)
+	return fmt.Sprintf("api error from %s: %s", e.Provider, e.Message)
 }
 
 // --- Public Functions ---
