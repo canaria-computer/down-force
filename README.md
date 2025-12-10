@@ -416,21 +416,30 @@ down-force init --stdout
 
 ### 4.3 検証コマンド
 
-```bash
-# 設定ファイル検証（JSONスキーマ使用）
-down-force validate <config-file>
+✅ **実装済み**: `cmd/validate.go`, `internal/config/config.go`
 
-# 詳細検証（UA名の重複チェックなど）
-down-force validate <config-file> --strict
+```bash
+down-force validate <config-file>        # Default: strict mode
+
+down-force validate <config-file> --lax  # Lenient mode (schema only)
 ```
 
+strict モードでは以下を検証:
+- JSON Schema validation
+- UA名の重複チェック
+- ディレクトリ名として有効なUA名チェック
+- 必須フィールドの存在チェック
+
 ### 4.4 補完コマンド
+
+✅ **実装済み**: `cmd/complete.go`
 
 ```bash
 # evidence.yamlにUA文字列を自動追加（べき等性確保）
 down-force complete <config-file>
 
-# 出力例: user_agent_stringが自動追加される
+# プレビューのみ（ファイル変更なし）
+down-force complete <config-file> --dry-run
 ```
 
 ## 5. 処理フロー
