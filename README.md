@@ -559,6 +559,8 @@ down-force complete <config-file>
     ├─ abuse_report_draft_{report_id}.eml
     ↓
 12. 完了
+
+1 Email 送信/ 下書きセット
 ```
 
 ### 5.2 初期HTML取得処理
@@ -683,9 +685,6 @@ ${FIRST_URL} → ... → ${FINAL_URL}
 
 ## Evidence
 ${SCREENSHOT_COUNT} screenshots, ${HAR_COUNT} HARs included
-
-## Contacts
-${ABUSE_EMAILS}
 ```
 
 ## 8. べき等性の実装
@@ -840,6 +839,16 @@ export DOWNFORCE_XARF_REPORTER_EMAIL="reports@example.com"
 # 並列処理
 export DOWNFORCE_MAX_PARALLEL=6
 ```
+
+## 10. メール統合
+
+```bash
+down-force email draft -upload # IMAP 下書きボックスにセット
+down-force email draft -export # .eml 出力
+down-force email draft -preview # プレビュー表示
+down-force email send-with-confirm # 確認して送信
+```
+
 
 ## 11. 利用ライブラリ
 
