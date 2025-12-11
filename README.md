@@ -482,7 +482,7 @@ down-force complete <config-file> --dry-run
        ├─ プロキシ経由でアクセス情報取得
        └─ 毎回検証（送信元IPが動的に変わる可能性）
    ↓
-5. evidence.yamlへのUA文字列追記（べき等性確保）
+5. evidence.yamlへのUA文字列追記（べき等性確保）✅ **実装済み**: `internal/config/config.go`
    ↓
 6. レポートディレクトリ作成（BASE32タイムスタンプ）
    ↓
@@ -655,45 +655,7 @@ ${SCREENSHOT_COUNT} screenshots, ${HAR_COUNT} HARs included
 
 ## 8. べき等性の実装
 
-```go
-// internal/config/config.go
-
-// evidence.yamlを読み込み、不足しているUA文字列を補完
-func LoadAndCompleteConfig(path string) (*EvidenceConfig, error) {
-    cfg, err := loadConfig(path)
-    if err != nil {
-        return nil, err
-    }
-
-    modified := false
-    for i := range cfg.UserAgents {
-        ua := &cfg.UserAgents[i]
-
-        // user_agent_stringが空で、かつ組み込みUA名の場合
-        if ua.UserAgentString == "" {
-            if builtinUA, ok := BuiltinUserAgents[ua.Name]; ok {
-                ua.UserAgentString = builtinUA.UserAgentString
-                if ua.ViewportWidth == 0 {
-                    ua.ViewportWidth = builtinUA.ViewportWidth
-                }
-                if ua.ViewportHeight == 0 {
-                    ua.ViewportHeight = builtinUA.ViewportHeight
-                }
-                modified = true
-            }
-        }
-    }
-
-    // 補完した場合、ファイルを更新
-    if modified {
-        if err := saveConfig(path, cfg); err != nil {
-            return nil, err
-        }
-    }
-
-    return cfg, nil
-}
-```
+✅ **実装済み**: `internal/config/config.go`
 
 ## 9. XARF生成ロジック
 
