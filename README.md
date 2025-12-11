@@ -455,14 +455,14 @@ down-force complete <config-file> --dry-run
    ├─ アクセス情報の自動取得
    ├─ レポートディレクトリ作成（BASE32タイムスタンプ）
    ↓
-2. DNS/IP事前検証（最優先）
+2. DNS/IP事前検証（最優先）✅ **実装済み**: `internal/network/dns.go`, `internal/network/reachability.go`
    ├─ DoH並行クエリ（Quad9/Cloudflare/Google）
    ├─ システムDNS解決
    ├─ 結果比較（改ざん検出/応答がいずれかにでもあれば続行）
    ├─ IPv4/IPv6アドレス取得
    └─ DNS解決失敗 → 終了
    ↓
-3. WHOIS/RDAP事前確認（早期終了判定）
+3. WHOIS/RDAP事前確認（早期終了判定）✅ **実装済み**: `internal/whois/rdap.go`, `internal/whois/whois.go`
    ├─ ドメインWHOIS
    ├─ ドメインRDAP
    ├─ Domain Status確認
