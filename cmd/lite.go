@@ -1,5 +1,5 @@
 /*
-Copyright © 2025 NAME HERE <EMAIL ADDRESS>
+Copyright © 2025 canaria-computer
 */
 package cmd
 
@@ -10,13 +10,19 @@ import (
 	"image/color"
 	"image/draw"
 	"net/url"
+	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/log"
 
+	"github.com/canaria-computer/down-force/internal/config"
 	"github.com/canaria-computer/down-force/internal/utils"
 	"github.com/disintegration/imaging"
 	"github.com/go-rod/rod"
+	"github.com/go-rod/rod/lib/launcher"
+	"github.com/go-rod/rod/lib/proto"
 	"github.com/spf13/cobra"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/inconsolata"
@@ -24,62 +30,215 @@ import (
 	"golang.org/x/net/idna"
 )
 
+var (
+	interactiveMode bool
+	configPath      string
+)
+
 // liteCmd represents the lite command
 var liteCmd = &cobra.Command{
 	Use:   "lite",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
-
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
+	Short: "Lite version of evidence collection",
+	Long: `Lite version for quick evidence collection.
+Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA, login).`,
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("lite called")
-		// PoC implementation
-		targetURL := "https://www.example.com/very/long/url/with/some/unicode/?param=value012345678901234567890123456787901234567890123456789&other=value#fragment"
-		fmt.Printf("Target URL: %s\n", targetURL)
+		// 1. Load Configuration
+		cfg, modified, err := config.LoadAndCompleteConfig(configPath)
+		if err != nil {
+			log.Fatalf("Failed to load config: %v", err)
+		}
+		if modified {
+			log.Info("Configuration augmented with builtin user agents")
+		}
 
-		// Get Access Info
+		// 2. Get Access Info (Common)
+		log.Info("Fetching access information...")
 		accessInfo, err := utils.GetAccessInfo(false)
 		if err != nil {
-			log.Info("Warning: Failed to get access info: %v", err)
+			log.Warn("Failed to get access info", "error", err)
+		} else {
+			log.Info("Access info retrieved", "ip", accessInfo.FromIPv4, "country", accessInfo.Country)
 		}
 
-		browser := rod.New().MustConnect()
-		defer browser.MustClose()
-
-		page := browser.MustPage(targetURL)
-		page.MustWaitLoad()
-
-		// Get User-Agent from browser using function form
-		userAgent := page.MustEval(`()=>window.navigator.userAgent`).String()
-
-		screenshotBytes := page.MustScreenshot()
-
-		// Decode screenshot bytes into an image
-		screenshotImg, err := imaging.Decode(bytes.NewReader(screenshotBytes))
-		if err != nil {
-			log.Fatalf("Failed to decode screenshot: %v", err)
+		// 3. Create Base Report Directory (Common)
+		reportID := cfg.ReportID
+		if reportID == "" {
+			reportID = fmt.Sprintf("report-%s", time.Now().Format("20060102-150405"))
 		}
+		if err := os.MkdirAll(reportID, 0755); err != nil {
+			log.Fatalf("Failed to create report directory: %v", err)
+		}
+		log.Info("Report directory created", "path", reportID)
 
-		finalImage := screenshotImg
-		// Add header if access info is available
-		if accessInfo != nil {
-			finalImage, err = addHeaderToImage(screenshotImg, accessInfo, &targetURL, userAgent)
-			if err != nil {
-				log.Fatalf("Failed to add header to image: %v", err)
+		// 4. Processing Loop
+		targetURL := cfg.Target.URL
+		log.Info("Starting processing", "target", targetURL, "interactive", interactiveMode)
+
+		for _, ua := range cfg.UserAgents {
+			log.Info("Processing User Agent", "name", ua.Name)
+
+			// Create UA specific directory
+			uaDir := filepath.Join(reportID, ua.Name)
+			if err := os.MkdirAll(uaDir, 0755); err != nil {
+				log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
+				continue
+			}
+
+			if interactiveMode {
+				if err := processInteractive(targetURL, ua, uaDir, accessInfo); err != nil {
+					log.Errorf("Interactive processing failed for %s: %v", ua.Name, err)
+				}
+			} else {
+				if err := processHeadless(targetURL, ua, uaDir, accessInfo); err != nil {
+					log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
+				}
 			}
 		}
 
-		screenshotPath := "screenshot.png"
-		err = imaging.Save(finalImage, screenshotPath)
-		if err != nil {
-			log.Fatalf("Failed to save final image: %v", err)
-		}
-
-		log.Info("Screenshot saved to", "path", screenshotPath)
+		log.Info("All processing completed")
 	},
+}
+
+func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo) error {
+	// Interactive: Headless = false
+	// Use launcher to configure headful mode
+	u := launcher.New().Headless(false).MustLaunch()
+	browser := rod.New().ControlURL(u).MustConnect()
+	defer browser.MustClose()
+
+	page := browser.MustPage(targetURL)
+
+	// Block input immediately
+	log.Debug("blocking user input via CDP")
+	inputBlock := proto.InputSetIgnoreInputEvents{Ignore: true}
+	if err := inputBlock.Call(page); err != nil {
+		return fmt.Errorf("failed to block input: %w", err)
+	}
+
+	// Set User Agent
+	if ua.UserAgentString != "" {
+		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
+			log.Warn("Failed to set user agent", "error", err)
+		}
+	}
+
+	// Set Viewport
+	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
+		page.MustSetViewport(ua.ViewportWidth, ua.ViewportHeight, 1.0, false)
+	}
+
+	// Wait for load
+	log.Info("Waiting for page load...")
+	page.MustWaitLoad()
+	page.MustWaitIdle()
+
+	// Unblock for interaction
+	log.Debug("unblocking user input for interaction")
+	inputUnblock := proto.InputSetIgnoreInputEvents{Ignore: false}
+	if err := inputUnblock.Call(page); err != nil {
+		return fmt.Errorf("failed to unblock input: %w", err)
+	}
+
+	// Prompt user
+	var confirm bool
+	err := huh.NewConfirm().
+		Title("Browser is ready. Interact if needed, then confirm to capture screenshot.").
+		Affirmative("Capture Screenshot").
+		Negative("Cancel").
+		Value(&confirm).
+		Run()
+
+	if err != nil {
+		return fmt.Errorf("user prompt failed: %w", err)
+	}
+
+	if !confirm {
+		log.Info("Screenshot cancelled by user")
+		return nil
+	}
+
+	// Block again for capture
+	log.Debug("blocking user input for capture")
+	inputReblock := proto.InputSetIgnoreInputEvents{Ignore: true}
+	if err := inputReblock.Call(page); err != nil {
+		return fmt.Errorf("failed to re-block input: %w", err)
+	}
+
+	// 3-second countdown
+	fmt.Println("Capturing in 3 seconds...")
+	for i := 3; i > 0; i-- {
+		fmt.Printf("%d...\n", i)
+		time.Sleep(1 * time.Second)
+	}
+
+	// Capture Screenshot
+	log.Info("Capturing screenshot...")
+	screenshotBytes, err := page.Screenshot(true, nil) // fullPage=true? logic implies full page or viewport. existing lite was simple Screenshot().
+	// existing used page.MustScreenshot() which is viewport unless fullpage generic?
+	// rod.Screenshot defaults to viewport.
+	// But let's stick to simple page.MustScreenshot() for now to match PoC behavior, or better page.Screenshot(false, nil) for viewport as mostly desired for evidence.
+	// Actually for evidence, full page is often preferred. But let's use standard page.MustScreenshot() which is what PoC did.
+	if err != nil {
+		return fmt.Errorf("screenshot failed: %w", err)
+	}
+
+	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
+}
+
+func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo) error {
+	// Standard Headless
+	browser := rod.New().MustConnect() // Defaults to headless
+	defer browser.MustClose()
+
+	page := browser.MustPage(targetURL)
+
+	if ua.UserAgentString != "" {
+		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
+			log.Warn("Failed to set user agent", "error", err)
+		}
+	}
+
+	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
+		page.MustSetViewport(ua.ViewportWidth, ua.ViewportHeight, 1.0, false)
+	}
+
+	page.MustWaitLoad()
+	page.MustWaitIdle()
+
+	screenshotBytes, err := page.Screenshot(true, nil) // Full page? existing PoC was MustScreenshot().
+	// Let's use MustScreenshot() equivalent for consistency if PoC was good.
+	// page.MustScreenshot() captures the viewport.
+	// If existing PoC used MustScreenshot(), I will use it.
+	// But explicitly handling error is better.
+	if err != nil {
+		return fmt.Errorf("screenshot failed: %w", err)
+	}
+
+	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
+}
+
+func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir string, accessInfo *utils.AccessInfo) error {
+	// Decode
+	screenshotImg, err := imaging.Decode(bytes.NewReader(data))
+	if err != nil {
+		return fmt.Errorf("failed to decode screenshot: %w", err)
+	}
+
+	finalImage := screenshotImg
+	if accessInfo != nil {
+		finalImage, err = addHeaderToImage(screenshotImg, accessInfo, &targetURL, userAgent)
+		if err != nil {
+			return fmt.Errorf("failed to add header: %w", err)
+		}
+	}
+
+	outputPath := filepath.Join(outputDir, "screenshot.png")
+	if err := imaging.Save(finalImage, outputPath); err != nil {
+		return fmt.Errorf("failed to save image: %w", err)
+	}
+
+	log.Info("Screenshot saved", "path", outputPath)
+	return nil
 }
 
 func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *string, userAgent string) (image.Image, error) {
@@ -94,6 +253,9 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *st
 
 	// Wrap User-Agent to fit width without truncation
 	maxCharsPerLine := availableWidth / charWidth
+	if maxCharsPerLine < 20 {
+		maxCharsPerLine = 20
+	} // Safety
 	uaLines := wrapText(userAgent, maxCharsPerLine)
 
 	now := info.Timestamp.UTC().Format(time.RFC3339)
@@ -140,9 +302,13 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *st
 	}
 
 	// Add User-Agent with wrapping (no truncation)
-	lines = append(lines, "User-Agent:   "+uaLines[0])
-	for i := 1; i < len(uaLines); i++ {
-		lines = append(lines, "              "+uaLines[i]) // Indent continuation lines
+	if len(uaLines) > 0 {
+		lines = append(lines, "User-Agent:   "+uaLines[0])
+		for i := 1; i < len(uaLines); i++ {
+			lines = append(lines, "              "+uaLines[i]) // Indent continuation lines
+		}
+	} else {
+		lines = append(lines, "User-Agent:   "+userAgent)
 	}
 
 	lines = append(lines,
@@ -235,13 +401,6 @@ func truncateString(s string, maxLen int) string {
 func init() {
 	rootCmd.AddCommand(liteCmd)
 
-	// Here you will define your flags and configuration settings.
-
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// liteCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// liteCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	liteCmd.Flags().BoolVarP(&interactiveMode, "interactive", "i", false, "Enable interactive mode (headful browser, manual trigger)")
+	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 }
