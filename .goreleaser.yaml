@@ -10,6 +10,8 @@ builds:
   - id: down-force
     binary: down-force
     main: ./main.go
+    flags:
+      - -trimpath
     ldflags:
       - -s -w
       - -X github.com/canaria-computer/down-force/cmd.version={{.Version}}
@@ -22,9 +24,7 @@ builds:
     goarch:
       - amd64
       - arm64
-    ignore:
-      - goos: windows
-        goarch: arm64
+
 
 archives:
   - id: default

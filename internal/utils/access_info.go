@@ -88,6 +88,11 @@ func (e *apiError) Error() string {
 
 // --- Public Functions ---
 
+// GetGeoIPInfo fetches GeoIP information for a specific IP.
+func GetGeoIPInfo(ip string) (*GeoIPInfo, error) {
+	return fetchGeoIPFromMultipleSources(ip)
+}
+
 // GetAccessInfo fetches access information, using a cache if available and valid.
 func GetAccessInfo(forceRefresh bool) (*AccessInfo, error) {
 	if !forceRefresh {

@@ -565,8 +565,8 @@ OK.
 ```markdown
 # Phishing Report
 
-**Report ID:** ${REPORT_ID}
-**Created At:** ${GENERATED_AT}
+**Report ID:** ${REPORT_ID} (if exist)
+**Created At:** ${GENERATED_AT} (Computer Time zone + UTC/ ISO 8601)
 
 ---
 

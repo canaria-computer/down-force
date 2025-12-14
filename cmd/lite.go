@@ -10,9 +10,11 @@ import (
 	"image"
 	"image/color"
 	"image/draw"
+	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/charmbracelet/huh"
@@ -29,6 +31,8 @@ import (
 	"golang.org/x/image/font/inconsolata"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/net/idna"
+
+	"github.com/canaria-computer/down-force/internal/report"
 )
 
 var (
@@ -102,6 +106,68 @@ func executeLiteCollection(confPath string, isInteractive bool) {
 				log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
 			}
 		}
+	}
+
+	// 5. Generate Report
+	log.Info("Generating report...")
+
+	// Resolve Target IP
+	var ipv4s, ipv6s []string
+	primaryIP := "0.0.0.0"
+
+	u, err := url.Parse(targetURL)
+	if err == nil {
+		host := u.Hostname()
+		ips, err := net.LookupIP(host)
+		if err == nil {
+			for _, ip := range ips {
+				if ip4 := ip.To4(); ip4 != nil {
+					ipv4s = append(ipv4s, ip4.String())
+					if primaryIP == "0.0.0.0" {
+						primaryIP = ip4.String()
+					}
+				} else {
+					ipv6s = append(ipv6s, ip.String())
+				}
+			}
+			// If we have v6 but no v4, use first v6 as primary for GeoIP
+			if primaryIP == "0.0.0.0" && len(ipv6s) > 0 {
+				primaryIP = ipv6s[0]
+			}
+		} else {
+			log.Warn("Failed to resolve target IP", "host", host, "error", err)
+		}
+	}
+
+	targetIPv4 := strings.Join(ipv4s, ", ")
+	targetIPv6 := strings.Join(ipv6s, ", ")
+
+	// fetch GeoIP for target
+	var targetGeo *utils.GeoIPInfo
+	if primaryIP != "0.0.0.0" {
+		info, err := utils.GetGeoIPInfo(primaryIP)
+		if err != nil {
+			log.Warn("Failed to get target GeoIP info", "ip", primaryIP, "error", err)
+		} else {
+			targetGeo = info
+		}
+	}
+
+	// Mock screenshots list for now (or collect them properly if return values allowed)
+	// In the loop above we didn't collect the paths.
+	// Simple approach: list generated files.
+	var screenshots []string
+	filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
+		if err == nil && !info.IsDir() && strings.HasSuffix(info.Name(), ".png") {
+			screenshots = append(screenshots, path)
+		}
+		return nil
+	})
+
+	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
+		log.Error("Failed to generate report", "error", err)
+	} else {
+		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
 	}
 
 	log.Info("All processing completed")
