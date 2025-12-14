@@ -39,6 +39,7 @@ import (
 var (
 	interactiveMode bool
 	configPath      string
+	browserPath     string
 )
 
 // liteCmd represents the lite command
@@ -48,11 +49,11 @@ var liteCmd = &cobra.Command{
 	Long: `Lite version for quick evidence collection.
 Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA, login).`,
 	Run: func(cmd *cobra.Command, args []string) {
-		executeLiteCollection(configPath, interactiveMode)
+		executeLiteCollection(configPath, interactiveMode, browserPath)
 	},
 }
 
-func executeLiteCollection(confPath string, isInteractive bool) {
+func executeLiteCollection(confPath string, isInteractive bool, browserPath string) {
 	// 1. Load Configuration
 	cfg, modified, err := config.LoadAndCompleteConfig(confPath)
 	if err != nil {
@@ -99,11 +100,11 @@ func executeLiteCollection(confPath string, isInteractive bool) {
 		}
 
 		if isInteractive {
-			if err := processInteractive(targetURL, ua, uaDir, accessInfo); err != nil {
+			if err := processInteractive(targetURL, ua, uaDir, accessInfo, browserPath); err != nil {
 				log.Errorf("Interactive processing failed for %s: %v", ua.Name, err)
 			}
 		} else {
-			if err := processHeadless(targetURL, ua, uaDir, accessInfo); err != nil {
+			if err := processHeadless(targetURL, ua, uaDir, accessInfo, browserPath); err != nil {
 				log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
 			}
 		}
@@ -174,10 +175,14 @@ func executeLiteCollection(confPath string, isInteractive bool) {
 	log.Info("All processing completed")
 }
 
-func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo) error {
+func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
 	// Interactive: Headless = false
 	// Use launcher to configure headful mode
-	u := launcher.New().Headless(false).MustLaunch()
+	l := launcher.New().Headless(false)
+	if browserPath != "" {
+		l.Bin(browserPath)
+	}
+	u := l.MustLaunch()
 	browser := rod.New().ControlURL(u).MustConnect()
 	defer browser.MustClose()
 
@@ -261,9 +266,14 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
 }
 
-func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo) error {
+func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
 	// Standard Headless
-	browser := rod.New().MustConnect() // Defaults to headless
+	l := launcher.New()
+	if browserPath != "" {
+		l.Bin(browserPath)
+	}
+	u := l.MustLaunch()
+	browser := rod.New().ControlURL(u).MustConnect()
 	defer browser.MustClose()
 
 	page := stealth.MustPage(browser)
@@ -508,4 +518,5 @@ func init() {
 
 	liteCmd.Flags().BoolVarP(&interactiveMode, "interactive", "i", false, "Enable interactive mode (headful browser, manual trigger)")
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
+	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
 }
