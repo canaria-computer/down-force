@@ -26,6 +26,7 @@ import (
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
+	"github.com/go-rod/stealth"
 	"github.com/spf13/cobra"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/inconsolata"
@@ -180,7 +181,8 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 	browser := rod.New().ControlURL(u).MustConnect()
 	defer browser.MustClose()
 
-	page := browser.MustPage(targetURL)
+	page := stealth.MustPage(browser)
+	page.MustNavigate(targetURL)
 
 	// Block input immediately
 	log.Debug("blocking user input via CDP")
@@ -264,7 +266,8 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 	browser := rod.New().MustConnect() // Defaults to headless
 	defer browser.MustClose()
 
-	page := browser.MustPage(targetURL)
+	page := stealth.MustPage(browser)
+	page.MustNavigate(targetURL)
 
 	if ua.UserAgentString != "" {
 		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
