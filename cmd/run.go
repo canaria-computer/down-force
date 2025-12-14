@@ -1,27 +1,22 @@
 /*
 Copyright © 2025 NAME HERE <EMAIL ADDRESS>
-
 */
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 )
 
 // runCmd represents the run command
 var runCmd = &cobra.Command{
 	Use:   "run",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Short: "Shorthand for lite interactive evidence collection",
+	Long: `Shorthand command for: down-force lite -c evidence.yaml -interactive
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
+This command runs the lite evidence collection in interactive mode using the 'evidence.yaml' configuration file.`,
 	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("run called")
+		// Shorthand for: down-force lite -c evidence.yaml -interactive
+		executeLiteCollection("evidence.yaml", true)
 	},
 }
 

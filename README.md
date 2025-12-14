@@ -9,6 +9,7 @@ down-force/
 ├── cmd/
 │   ├── root.go                 # Cobraルートコマンド
 │   ├── lite.go                 # liteモードコマンド
+│   ├── run.go                  # lite runショートカット
 │   ├── init.go                 # 設定ファイル初期化コマンド
 │   ├── validate.go             # 設定ファイル検証コマンド
 │   └── zip.go                  # レポートZIP化コマンド
@@ -375,6 +376,10 @@ report-GE3TMNJQGY3DOOJZBI/
 ```bash
 # 基本実行（設定ファイル必須）
 down-force lite -c evidence.yaml
+
+# 簡易実行（evidence.yaml, インタラクティブモード）
+down-force lite run
+# 以下と同等: down-force lite -c evidence.yaml -interactive
 
 # オプション（プログラム動作制御のみ）
 --config, -c          # 設定ファイルパス（必須）

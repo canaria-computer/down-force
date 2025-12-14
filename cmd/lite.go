@@ -43,64 +43,68 @@ var liteCmd = &cobra.Command{
 	Long: `Lite version for quick evidence collection.
 Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA, login).`,
 	Run: func(cmd *cobra.Command, args []string) {
-		// 1. Load Configuration
-		cfg, modified, err := config.LoadAndCompleteConfig(configPath)
-		if err != nil {
-			log.Fatalf("Failed to load config: %v", err)
-		}
-		if modified {
-			log.Info("Configuration augmented with builtin user agents")
-		}
-
-		// 2. Get Access Info (Common)
-		log.Info("Fetching access information...")
-		accessInfo, err := utils.GetAccessInfo(false)
-		if err != nil {
-			log.Warn("Failed to get access info", "error", err)
-		} else {
-			log.Info("Access info retrieved", "ip", accessInfo.FromIPv4, "country", accessInfo.Country)
-		}
-
-		// 3. Create Base Report Directory (Common)
-		reportID := cfg.ReportID
-		if reportID == "" {
-			// User requested Base64 representation of the date value
-			ts := time.Now().Format("20060102-150405")
-			encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
-			reportID = fmt.Sprintf("report-%s", encoded)
-		}
-		if err := os.MkdirAll(reportID, 0755); err != nil {
-			log.Fatalf("Failed to create report directory: %v", err)
-		}
-		log.Info("Report directory created", "path", reportID)
-
-		// 4. Processing Loop
-		targetURL := cfg.Target.URL
-		log.Info("Starting processing", "target", targetURL, "interactive", interactiveMode)
-
-		for _, ua := range cfg.UserAgents {
-			log.Info("Processing User Agent", "name", ua.Name)
-
-			// Create UA specific directory
-			uaDir := filepath.Join(reportID, ua.Name)
-			if err := os.MkdirAll(uaDir, 0755); err != nil {
-				log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
-				continue
-			}
-
-			if interactiveMode {
-				if err := processInteractive(targetURL, ua, uaDir, accessInfo); err != nil {
-					log.Errorf("Interactive processing failed for %s: %v", ua.Name, err)
-				}
-			} else {
-				if err := processHeadless(targetURL, ua, uaDir, accessInfo); err != nil {
-					log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
-				}
-			}
-		}
-
-		log.Info("All processing completed")
+		executeLiteCollection(configPath, interactiveMode)
 	},
+}
+
+func executeLiteCollection(confPath string, isInteractive bool) {
+	// 1. Load Configuration
+	cfg, modified, err := config.LoadAndCompleteConfig(confPath)
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
+	if modified {
+		log.Info("Configuration augmented with builtin user agents")
+	}
+
+	// 2. Get Access Info (Common)
+	log.Info("Fetching access information...")
+	accessInfo, err := utils.GetAccessInfo(false)
+	if err != nil {
+		log.Warn("Failed to get access info", "error", err)
+	} else {
+		log.Info("Access info retrieved", "ip", accessInfo.FromIPv4, "country", accessInfo.Country)
+	}
+
+	// 3. Create Base Report Directory (Common)
+	reportID := cfg.ReportID
+	if reportID == "" {
+		// User requested Base64 representation of the date value
+		ts := time.Now().Format("20060102-150405")
+		encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
+		reportID = fmt.Sprintf("report-%s", encoded)
+	}
+	if err := os.MkdirAll(reportID, 0755); err != nil {
+		log.Fatalf("Failed to create report directory: %v", err)
+	}
+	log.Info("Report directory created", "path", reportID)
+
+	// 4. Processing Loop
+	targetURL := cfg.Target.URL
+	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
+
+	for _, ua := range cfg.UserAgents {
+		log.Info("Processing User Agent", "name", ua.Name)
+
+		// Create UA specific directory
+		uaDir := filepath.Join(reportID, ua.Name)
+		if err := os.MkdirAll(uaDir, 0755); err != nil {
+			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
+			continue
+		}
+
+		if isInteractive {
+			if err := processInteractive(targetURL, ua, uaDir, accessInfo); err != nil {
+				log.Errorf("Interactive processing failed for %s: %v", ua.Name, err)
+			}
+		} else {
+			if err := processHeadless(targetURL, ua, uaDir, accessInfo); err != nil {
+				log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
+			}
+		}
+	}
+
+	log.Info("All processing completed")
 }
 
 func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo) error {
@@ -298,7 +302,7 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *st
 
 	// Build lines array
 	lines := []string{
-		fmt.Sprintf("Access Information (down-force demo) - %s", now),
+		fmt.Sprintf("Access Information - %s", now),
 		string(bytes.Repeat([]byte("-"), maxCharsPerLine)), // Dynamic separator for 1920px
 		fmt.Sprintf("Origin:       %s", truncatedOrigin),
 		fmt.Sprintf("Full URL:     %s", truncatedFullURL),
