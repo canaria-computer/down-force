@@ -99,3 +99,7 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/go,windows,linux,macos
+
+# Application generated files
+evidence.yaml
+screenshot.*

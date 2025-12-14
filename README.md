@@ -9,6 +9,7 @@ down-force/
 ├── cmd/
 │   ├── root.go                 # Cobraルートコマンド
 │   ├── lite.go                 # liteモードコマンド
+│   ├── run.go                  # lite runショートカット
 │   ├── init.go                 # 設定ファイル初期化コマンド
 │   ├── validate.go             # 設定ファイル検証コマンド
 │   └── zip.go                  # レポートZIP化コマンド
@@ -136,152 +137,26 @@ parallelism:
   max_concurrent_browsers: 6  # 同時実行UA数
 ```
 
-### 2.3 JSONスキーマ (schema/evidence.schema.json)
+### 2.3 JSONスキーマ
 
-```json
-{
-  "$schema": "http://json-schema.org/draft-07/schema#",
-  "$id": "https://github.com/your-org/down-force/schema/evidence.schema.json",
-  "title": "Evidence Configuration",
-  "description": "Configuration file for phishing evidence collection",
-  "type": "object",
-  "required": ["version", "target", "user_agents"],
-  "properties": {
-    "version": {
-      "type": "string",
-      "pattern": "^\\d+\\.\\d+$",
-      "description": "Schema version"
-    },
-    "report_id": {
-      "type": "string",
-      "description": "Optional case ID for tracking"
-    },
-    "target": {
-      "type": "object",
-      "required": ["url", "brand", "legitimate_domain"],
-      "properties": {
-        "url": {
-          "type": "string",
-          "format": "uri",
-          "description": "Phishing URL to investigate"
-        },
-        "brand": {
-          "type": "string",
-          "minLength": 1,
-          "description": "Brand being impersonated"
-        },
-        "legitimate_url": {
-          "type": "string",
-          "format": "uri",
-          "description": "Official website URL"
-        },
-        "legitimate_domain": {
-          "type": "string",
-          "pattern": "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
-          "description": "Official domain name"
-        }
-      }
-    },
-    "user_agents": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "object",
-        "required": ["name"],
-        "properties": {
-          "name": {
-            "type": "string",
-            "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "User agent name (valid as directory name)"
-          },
-          "user_agent_string": {
-            "type": "string",
-            "description": "Custom user agent string"
-          },
-          "viewport_width": {
-            "type": "integer",
-            "minimum": 320,
-            "maximum": 7680
-          },
-          "viewport_height": {
-            "type": "integer",
-            "minimum": 240,
-            "maximum": 4320
-          }
-        }
-      }
-    },
-    "notes": {
-      "type": "string",
-      "description": "Additional notes about the case"
-    }
-  }
-}
-```
+OK.
 
 ### 2.4 組み込みUser Agent定義
 
-```go
-// internal/browser/useragent.go
-type UserAgentProfile struct {
-    Name             string
-    UserAgentString  string
-    ViewportWidth    int
-    ViewportHeight   int
-    Mobile           bool
-    TouchSupport     bool
-}
+✅ **実装済み**: `internal/config/useragent.go`
 
-// 組み込みUA（user_agent_stringが省略可能）
-var BuiltinUserAgents = map[string]UserAgentProfile{
-    "Desktop_Chrome": {
-        Name:            "Desktop_Chrome",
-        UserAgentString: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-        ViewportWidth:   1920,
-        ViewportHeight:  1080,
-        Mobile:          false,
-    },
-    "Desktop_Firefox": {
-        Name:            "Desktop_Firefox",
-        UserAgentString: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
-        ViewportWidth:   1920,
-        ViewportHeight:  1080,
-        Mobile:          false,
-    },
-    "Mobile_Safari": {
-        Name:            "Mobile_Safari",
-        UserAgentString: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
-        ViewportWidth:   390,
-        ViewportHeight:  844,
-        Mobile:          true,
-        TouchSupport:    true,
-    },
-    "Mobile_Chrome": {
-        Name:            "Mobile_Chrome",
-        UserAgentString: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36",
-        ViewportWidth:   412,
-        ViewportHeight:  915,
-        Mobile:          true,
-        TouchSupport:    true,
-    },
-    "Android_Webview_Google": {
-        Name:            "Android_Webview_Google",
-        UserAgentString: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36",
-        ViewportWidth:   412,
-        ViewportHeight:  915,
-        Mobile:          true,
-        TouchSupport:    true,
-    },
-    "Android_Webview_LINE": {
-        Name:            "Android_Webview_LINE",
-        UserAgentString: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Line/14.0.1",
-        ViewportWidth:   412,
-        ViewportHeight:  915,
-        Mobile:          true,
-        TouchSupport:    true,
-    },
-}
-```
+組み込みUser Agentプロファイル:
+- Desktop: Chrome, Firefox, Safari
+- Mobile: Chrome, Safari, Firefox, Samsung Internet
+- WebView: Android Webview (Google), Android Webview (LINE)
+
+デフォルト選択 (opt-out):
+| Browser  | Mobile | Desktop |
+|----------|--------|---------|
+| Chrome   | ✅     | ✅      |
+| Safari   | ✅     | ⬜      |
+| Firefox  | ⬜     | ⬜      |
+| Samsung  | ✅     | N/A     |
 
 ### 2.5 証拠データ構造
 
@@ -502,6 +377,10 @@ report-GE3TMNJQGY3DOOJZBI/
 # 基本実行（設定ファイル必須）
 down-force lite -c evidence.yaml
 
+# 簡易実行（evidence.yaml, インタラクティブモード）
+down-force lite run
+# 以下と同等: down-force lite -c evidence.yaml -interactive
+
 # オプション（プログラム動作制御のみ）
 --config, -c          # 設定ファイルパス（必須）
 --output, -o          # 出力ディレクトリ（デフォルト: ./reports）
@@ -522,11 +401,13 @@ down-force lite -c evidence.yaml
 
 ### 4.2 初期化コマンド
 
+✅ **実装済み**: `cmd/init.go`, `internal/config/template.go`
+
 ```bash
 # テンプレート生成（デフォルトUA付き）
 down-force init [filename]
 
-# インタラクティブ生成
+# インタラクティブ生成（huh TUI）
 down-force init --interactive
 
 # 最小テンプレート（UA 1つのみ）
@@ -536,23 +417,34 @@ down-force init --minimal
 down-force init --stdout
 ```
 
+生成されるYAMLには `yaml-language-server` スキーマ参照が自動的に含まれます。
+
 ### 4.3 検証コマンド
 
-```bash
-# 設定ファイル検証（JSONスキーマ使用）
-down-force validate <config-file>
+✅ **実装済み**: `cmd/validate.go`, `internal/config/config.go`
 
-# 詳細検証（UA名の重複チェックなど）
-down-force validate <config-file> --strict
+```bash
+down-force validate <config-file>        # Default: strict mode
+
+down-force validate <config-file> --lax  # Lenient mode (schema only)
 ```
 
+strict モードでは以下を検証:
+- JSON Schema validation
+- UA名の重複チェック
+- ディレクトリ名として有効なUA名チェック
+- 必須フィールドの存在チェック
+
 ### 4.4 補完コマンド
+
+✅ **実装済み**: `cmd/complete.go`
 
 ```bash
 # evidence.yamlにUA文字列を自動追加（べき等性確保）
 down-force complete <config-file>
 
-# 出力例: user_agent_stringが自動追加される
+# プレビューのみ（ファイル変更なし）
+down-force complete <config-file> --dry-run
 ```
 
 ## 5. 処理フロー
@@ -561,54 +453,85 @@ down-force complete <config-file>
 
 ```
 1. 設定ファイル読み込み・JSONスキーマ検証
+   ├─ プロキシ設定読み込み
+   ├─ DNS検証設定読み込み
+   ├─ UA設定の補完処理（組み込みUA名の場合）
+   ├─ evidence.yamlへのUA文字列追記（べき等性確保）
+   ├─ アクセス情報の自動取得
+   ├─ レポートディレクトリ作成（BASE32タイムスタンプ）
    ↓
-2. UA設定の補完処理（組み込みUA名の場合）
+2. DNS/IP事前検証（最優先）✅ **実装済み**: `internal/network/dns.go`, `internal/network/reachability.go`
+   ├─ DoH並行クエリ（Quad9/Cloudflare/Google）
+   ├─ システムDNS解決
+   ├─ 結果比較（改ざん検出/応答がいずれかにでもあれば続行）
+   ├─ IPv4/IPv6アドレス取得
+   └─ DNS解決失敗 → 終了
    ↓
-3. evidence.yamlへのUA文字列追記（べき等性確保）
+3. WHOIS/RDAP事前確認（早期終了判定）✅ **実装済み**: `internal/whois/rdap.go`, `internal/whois/whois.go`
+   ├─ ドメインWHOIS
+   ├─ ドメインRDAP
+   ├─ Domain Status確認
+   │   ├─ clientHold → 警告して終了
+   │   ├─ serverHold → 警告して終了
+   │   ├─ pendingDelete → 警告して終了
+   │   └─ OK → 続行
+   ├─ IP WHOIS
+   ├─ IP RDAP
+   └─ IPv6 RDAP（該当時）
    ↓
-4. アクセス情報の自動取得
-   - 送信元IPv4/IPv6取得
-   - GeoIP情報取得
-   - ASN/ISP情報取得
+4. アクセス情報の取得/検証
+   ├─ プロキシ未使用時
+   │   └─ キャッシュ利用（6時間有効）
+   └─ プロキシ使用時
+       ├─ キャッシュを無視
+       ├─ プロキシ経由でアクセス情報取得
+       └─ 毎回検証（送信元IPが動的に変わる可能性）
    ↓
-5. レポートディレクトリ作成（BASE32タイムスタンプ）
+5. evidence.yamlへのUA文字列追記（べき等性確保）✅ **実装済み**: `internal/config/config.go`
    ↓
-6. 並行処理開始（並列数制御あり）
-   ├─ UA1: ブラウザセッション
+6. レポートディレクトリ作成（BASE32タイムスタンプ）
+   ↓
+7. 並行処理開始（並列数制御あり + レート制限）
+   ├─ UA1: ブラウザセッション（プロキシ経由）
+   │   ├─ ブラウザ起動（プロキシ設定適用）
    │   ├─ ネットワーク監視開始
+   │   ├─ 初回アクセス
+   │   ├─ HTTP Statusコード確認
+   │   │   ├─ 200番台 → 続行
+   │   │   ├─ 300番台 → リダイレクト追跡
+   │   │   ├─ 403（ルートパス） → 終了
+   │   │   ├─ 404/410/451 → 終了（既に削除）
+   │   │   ├─ 5xx → リトライ後終了
+   │   │   ├─ TLS Error → 2回リトライ後終了
+   │   │   └─ HTTPS不可 → 終了
    │   ├─ 初期HTML取得（最初のレスポンス）
    │   ├─ ページ読み込み継続
    │   ├─ 待機（idle 10秒 or タイムアウト120秒）
    │   ├─ スクリーンショット撮影
    │   ├─ HAR出力
    │   └─ セッション終了
+   ├─ [レート制限待機] 同一オリジンへの連続アクセス防止
    ├─ UA2: (同上)
    └─ UA6: (同上)
    ↓
-7. 全UAの処理完了待機
+8. 全UAの処理完了待機
    ↓
-8. リダイレクトチェーン解析（全HAR統合）
-   ↓
-9. DNS/IP解決
-   ↓
-10. WHOIS/RDAP検索（並行）
-    ├─ ドメインWHOIS
-    ├─ ドメインRDAP
-    ├─ IP WHOIS
-    ├─ IP RDAP
-    └─ IPv6 RDAP（該当時）
+9. 各UAのリダイレクトチェーン解析
+    └─ それぞれのHARから独立して解析
     ↓
-11. Abuse連絡先抽出
+10. Abuse連絡先抽出
     ↓
-12. レポート生成
+11. レポート生成
     ├─ evidence.json
-    ├─ access_info.json
     ├─ Report.md（report_id含む）
     ├─ Summary.md（report_id含む）
     ├─ xarf_v1.json
-    └─ xarf_v3.json
+    ├─ xarf_v3.json
+    ├─ abuse_report_draft_{report_id}.eml
     ↓
-13. 完了
+12. 完了
+
+1 Email 送信/ 下書きセット
 ```
 
 ### 5.2 初期HTML取得処理
@@ -635,51 +558,15 @@ func CaptureInitialHTML(page *rod.Page) (string, error) {
 
 ### 5.3 アクセス情報自動取得
 
-```go
-// internal/utils/access_info.go
-
-type AccessInfo struct {
-    FromIPv4     string    `json:"from_ipv4"`
-    FromIPv6     string    `json:"from_ipv6,omitempty"`
-    Location     string    `json:"location,omitempty"`
-    Country      string    `json:"country"`
-    City         string    `json:"city,omitempty"`
-    ASN          string    `json:"asn,omitempty"`
-    ISP          string    `json:"isp,omitempty"`
-    Timestamp    time.Time `json:"timestamp"`
-}
-
-func GetAccessInfo() (*AccessInfo, error) {
-    // 1. IPv4取得
-    ipv4, _ := getPublicIPv4() // api.ipify.org など
-
-    // 2. IPv6取得（利用可能な場合）
-    ipv6, _ := getPublicIPv6() // api64.ipify.org など
-
-    // 3. GeoIP情報取得
-    geoInfo, _ := getGeoIPInfo(ipv4) // ipapi.co など
-
-    return &AccessInfo{
-        FromIPv4:  ipv4,
-        FromIPv6:  ipv6,
-        Location:  geoInfo.City + ", " + geoInfo.Country,
-        Country:   geoInfo.Country,
-        City:      geoInfo.City,
-        ASN:       geoInfo.ASN,
-        ISP:       geoInfo.ISP,
-        Timestamp: time.Now(),
-    }, nil
-}
-```
+OK.
 
 ## 6. Report.md テンプレート
 
 ```markdown
 # Phishing Report
 
-**Report ID:** ${REPORT_ID}
-**Generated:** ${GENERATED_AT}
-**Tool Version:** down-force ${VERSION}
+**Report ID:** ${REPORT_ID} (if exist)
+**Created At:** ${GENERATED_AT} (Computer Time zone + UTC/ ISO 8601)
 
 ---
 
@@ -769,52 +656,11 @@ ${FIRST_URL} → ... → ${FINAL_URL}
 
 ## Evidence
 ${SCREENSHOT_COUNT} screenshots, ${HAR_COUNT} HARs included
-
-## Contacts
-${ABUSE_EMAILS}
 ```
 
 ## 8. べき等性の実装
 
-```go
-// internal/config/config.go
-
-// evidence.yamlを読み込み、不足しているUA文字列を補完
-func LoadAndCompleteConfig(path string) (*EvidenceConfig, error) {
-    cfg, err := loadConfig(path)
-    if err != nil {
-        return nil, err
-    }
-
-    modified := false
-    for i := range cfg.UserAgents {
-        ua := &cfg.UserAgents[i]
-
-        // user_agent_stringが空で、かつ組み込みUA名の場合
-        if ua.UserAgentString == "" {
-            if builtinUA, ok := BuiltinUserAgents[ua.Name]; ok {
-                ua.UserAgentString = builtinUA.UserAgentString
-                if ua.ViewportWidth == 0 {
-                    ua.ViewportWidth = builtinUA.ViewportWidth
-                }
-                if ua.ViewportHeight == 0 {
-                    ua.ViewportHeight = builtinUA.ViewportHeight
-                }
-                modified = true
-            }
-        }
-    }
-
-    // 補完した場合、ファイルを更新
-    if modified {
-        if err := saveConfig(path, cfg); err != nil {
-            return nil, err
-        }
-    }
-
-    return cfg, nil
-}
-```
+✅ **実装済み**: `internal/config/config.go`
 
 ## 9. XARF生成ロジック
 
@@ -926,6 +772,16 @@ export DOWNFORCE_XARF_REPORTER_EMAIL="reports@example.com"
 # 並列処理
 export DOWNFORCE_MAX_PARALLEL=6
 ```
+
+## 10. メール統合
+
+```bash
+down-force email draft -upload # IMAP 下書きボックスにセット
+down-force email draft -export # .eml 出力
+down-force email draft -preview # プレビュー表示
+down-force email send-with-confirm # 確認して送信
+```
+
 
 ## 11. 利用ライブラリ
 
