@@ -562,69 +562,7 @@ OK.
 
 ## 6. Report.md テンプレート
 
-```markdown
-# Phishing Report
-
-**Report ID:** ${REPORT_ID} (if exist)
-**Created At:** ${GENERATED_AT} (Computer Time zone + UTC/ ISO 8601)
-
----
-
-## Takedown Request
-
-Dear Abuse Team,
-
-I am reporting a phishing site that is impersonating  [${BRAND}] (${LEGITIMATE_URL}) in an attempt to steal credentials.
-Could you please review this case and take appropriate action?
-
-## Target Information
-
-- **Impersonated Brand:** ${BRAND}
-- **Legitimate Domain:** ${LEGITIMATE_DOMAIN}
-- **Legitimate URL:** ${LEGITIMATE_URL}
-- **Phishing URL:** ${PHISHING_URL}
-
-## Access Details
-
-- **Access From IPv4:** ${ACCESS_IPV4}
-- **Access From IPv6:** ${ACCESS_IPV6} (if available)
-- **Location:** ${ACCESS_LOCATION}
-- **ASN / ISP:** ${ACCESS_ASN} / ${ACCESS_ISP}
-- **Timestamp:** ${ACCESS_TIMESTAMP}
-- **User Agents Tested:** ${UA_COUNT} different browsers
-
-## Phishing Site Infrastructure
-
-### IP Addresses
-- **IPv4:** ${PHISHING_IPV4}
-- **IPv6:** ${PHISHING_IPV6} (if resolved)
-
-### Hosting Information
-- **ASN:** ${HOSTING_ASN}
-- **ISP:** ${HOSTING_ISP}
-- **Country:** ${HOSTING_COUNTRY}
-
-## Redirect Chain
-
-${REDIRECT_CHAIN_DETAILS}
-
-## Evidence
-
-- **Screenshots:** ${SCREENSHOT_COUNT} files captured
-- **HAR Files:** ${HAR_COUNT} network traces available
-- **Initial HTML:** ${HTML_COUNT} source files preserved
-
-All evidence files are included in this report package.
-
-## Abuse Contacts
-
-${ABUSE_CONTACTS_LIST}
-
----
-
-**Note:**
-Report ID: ${REPORT_ID}
-```
+[参照](doc/Report-template.md)
 
 ## 7. Summary.md テンプレート
 
