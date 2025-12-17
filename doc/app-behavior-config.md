@@ -1,0 +1,134 @@
+# CLI 動作制御設定ファイル・環境変数
+
+このドキュメントは、アプリケーションの動作（プロキシ、タイムアウト、報告者情報など）を制御する設定項目を定義します。
+これらの設定は `~/.config/down-force/config.yaml`
+から読み込まれるか、環境変数でオーバーライド可能です。
+
+※ `evidence.yaml`
+は「ターゲット固有の情報」のみを扱い、この設定ファイルは「ツール自体の振る舞い」および「報告者のアイデンティティ」を管理します。
+
+CLIフラグ > 環境変数 > 設定ファイル > デフォルト値 の順に優先されます。
+
+## 1. 設定ファイル構造 (YAML)
+
+```yaml
+# ~/.config/down-force/config.yaml
+
+# ブラウザ・クローラ設定
+browser:
+  headless: true # default: true (lite -i コマンド等はこれを無視してfalseになる場合あり)
+  page_load_timeout: 120 # 秒 (ページのロード待機最大時間)
+  idle_timeout: 10 # 秒 (ネットワーク活動が静止したとみなす待機時間)
+  max_redirects: 20 # リダイレクト追跡の上限数
+  disable_images: false # 画像のロードを無効化するか (帯域節約)
+  disable_javascript: false # JSを無効化するか (基本はfalse推奨)
+
+  # ビューポート設定 (Headlessモード時のデフォルト)
+  viewport:
+    width: 1920
+    height: 1080
+
+# ネットワーク・プロキシ設定
+network:
+  timeout: 30 # 秒 (TCP接続/リクエストのタイムアウト)
+  retry: 2 # 失敗時のリトライ回数
+  proxy_url: "" # 例: "http://user:pass@host:port"
+  # 空欄の場合、システム環境変数 (HTTP_PROXY/HTTPS_PROXY) に従う
+
+  # DNS検証 (DoH) 設定
+  # 偽装サイトがDNSレベルでブロックされているかなどを検証するために使用
+  dns:
+    enable_doh: true # DoH (DNS over HTTPS) による解決を行うか
+    providers: # 使用するDoHプロバイダ
+      - "quad9"
+      - "cloudflare"
+      - "google"
+
+# 出力・レポート生成設定
+output:
+  default_directory: "./reports"
+  screenshot_quality: 90 # スクリーンショット品質 (JPEG時 / PNGの場合は圧縮率に影響)
+  save_html: true # 初期HTML (Initial Response) を保存するか
+  save_har: true # HAR (HTTP Archive) を保存するか
+
+  # レポートの表現設定
+  report:
+    defang_urls: true # URLを無害化して記載する (hxxp://... 形式)
+
+# 報告者情報・XARF設定
+# Report.md テンプレートおよび XARF 形式のエクスポートに使用されます
+reporter:
+  # 組織情報 (XARF: ReporterInfo)
+  organization:
+    name: "Your Organization"
+    domain: "example.com"
+    email: "abuse-report@example.com"
+
+  # 連絡先担当者 (XARF: ReporterContact)
+  contact:
+    name: "Incident Responder"
+    email: "contact@example.com"
+    phone: "+1 234 567 8900"
+
+  # 同意・開示設定 (Report.md の法的文言/同意フラグ等に反映)
+  consent:
+    disclosure: true # XARF: Disclosure (情報公開の可否)
+    share_with_third_parties: true # 第三者（ホスティング会社等）への共有に同意するか
+    identity_to_third_parties: false # 第三者への「報告者身元」の開示に同意するか
+    share_with_site_owner: false # 侵害サイト所有者への通知に同意するか
+    identity_to_site_owner: false # 侵害サイト所有者への「報告者身元」の開示に同意するか
+email:
+  imap: 
+    uri: "imap://user@example.com:password@imap.example.com:993"
+    secure: "STARTTLS" # "None", "SSL", "STARTTLS"
+    draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
+  smtp:
+    uri: "smtp://user@example.com:password@smtp.example.com:587"
+    secure: "STARTTLS" # "None", "SSL", "STARTTLS"  
+  mime-type: "text/plain" # "text/plain", "multipart/alternative" (HTMLへの変換は自動的に行います。)
+```
+
+## 2. 環境変数マッピング
+
+CI/CDパイプラインやコンテナ環境での利用を想定し、すべての設定は環境変数で定義可能です。
+環境変数は設定ファイルよりも優先されます。
+
+### ブラウザ制御
+
+| YAMLキー                    | 環境変数                 | デフォルト |
+| --------------------------- | ------------------------ | ---------- |
+| `browser.headless`          | `DOWNFORCE_HEADLESS`     | `true`     |
+| `browser.page_load_timeout` | `DOWNFORCE_PAGE_TIMEOUT` | `120`      |
+| `browser.idle_timeout`      | `DOWNFORCE_IDLE_TIMEOUT` | `10`       |
+
+### ネットワーク・プロキシ
+
+| YAMLキー                 | 環境変数                    | デフォルト |
+| ------------------------ | --------------------------- | ---------- |
+| `network.timeout`        | `DOWNFORCE_NETWORK_TIMEOUT` | `30`       |
+| `network.proxy_url`      | `DOWNFORCE_PROXY_URL`       | -          |
+| `network.dns.enable_doh` | `DOWNFORCE_DNS_DOH`         | `true`     |
+
+### 出力設定
+
+| YAMLキー                    | 環境変数                | デフォルト  |
+| --------------------------- | ----------------------- | ----------- |
+| `output.default_directory`  | `DOWNFORCE_OUTPUT_DIR`  | `./reports` |
+| `output.report.defang_urls` | `DOWNFORCE_DEFANG_URLS` | `true`      |
+
+### 報告者・同意設定 (Reporter Identity)
+
+これらは `Report.md` 生成時に自動的に埋め込まれます。
+
+| YAMLキー                                     | 環境変数                        | 説明                            |
+| -------------------------------------------- | ------------------------------- | ------------------------------- |
+| `reporter.organization.name`                 | `DOWNFORCE_REPORTER_ORG`        | 報告元の組織名                  |
+| `reporter.organization.email`                | `DOWNFORCE_REPORTER_EMAIL`      | Abuse報告用メールアドレス       |
+| `reporter.contact.email`                     | `DOWNFORCE_CONTACT_EMAIL`       | 連絡先メールアドレス            |
+| `reporter.consent.share_with_third_parties`  | `DOWNFORCE_CONSENT_SHARE_THIRD` | 第三者共有の同意 (true/false)   |
+| `reporter.consent.identity_to_third_parties` | `DOWNFORCE_CONSENT_ID_THIRD`    | 第三者への身元開示 (true/false) |
+
+## 3. 参照
+
+- ターゲット設定: `evidence.yaml` (コマンドライン引数 `-c` で指定)
+- レポートテンプレート: `doc/Report-template.md`

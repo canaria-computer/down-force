@@ -1,3 +1,6 @@
+Email_Subject: Phising Abuse Report - ${SAFE_AND_REVERSIBLE_SHARING_OF_MALICIOUS_URL} | Target:${BRAND} #CaseID=${REPORT_ID}
+Email_MESSAGE-ID_HEADER:  ${Email_MESSAGE-ID_HEADER}
+---
 # Phishing Report and Takedown Request
 
 **Report ID:** ${REPORT_ID}

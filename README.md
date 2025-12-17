@@ -100,42 +100,7 @@ notes: |
 
 ### 2.2 アプリケーション設定 (~/.config/down-force/config.yaml)
 
-```yaml
-# アプリケーション全体設定（プログラム動作制御）
-browser:
-  headless: true
-  disable_images: false
-  disable_javascript: false
-  page_load_timeout: 120      # 秒
-  idle_timeout: 10            # 秒
-  max_redirects: 20
-  follow_iframes: true
-
-network:
-  timeout: 30
-  retry: 3
-
-output:
-  default_directory: "./reports"
-  compression_level: 9
-  screenshot_quality: 90
-
-rdap:
-  bootstrap_url: "https://data.iana.org/rdap/"
-  cache_ttl: 3600
-
-xarf:
-  reporter_org: "Your Organization"
-  reporter_org_domain: "example.com"
-  reporter_org_email: "reports@example.com"
-  reporter_contact_email: "contact@example.com"
-  reporter_contact_name: "Your Name"
-  reporter_contact_phone: "+1 000 1234567"
-  disclosure: true
-
-parallelism:
-  max_concurrent_browsers: 6  # 同時実行UA数
-```
+[参照](doc/app-behavior-config.md)
 
 ### 2.3 JSONスキーマ
 
@@ -151,12 +116,12 @@ OK.
 - WebView: Android Webview (Google), Android Webview (LINE)
 
 デフォルト選択 (opt-out):
-| Browser  | Mobile | Desktop |
-|----------|--------|---------|
-| Chrome   | ✅     | ✅      |
-| Safari   | ✅     | ⬜      |
-| Firefox  | ⬜     | ⬜      |
-| Samsung  | ✅     | N/A     |
+| Browser | Mobile | Desktop |
+| ------- | ------ | ------- |
+| Chrome  | ✅      | ✅       |
+| Safari  | ✅      | ⬜       |
+| Firefox | ⬜      | ⬜       |
+| Samsung | ✅      | N/A     |
 
 ### 2.5 証拠データ構造
 
@@ -690,35 +655,36 @@ func GenerateXARFv3(evidence *Evidence, config *Config) (*XARFv3, error) {
 
 ## 10. 環境変数サポート
 
-```bash
-# ~/.config/down-force/config.yaml の代わりに環境変数で設定可能
-
-# ブラウザ設定
-export DOWNFORCE_HEADLESS=true
-export DOWNFORCE_PAGE_TIMEOUT=120
-export DOWNFORCE_IDLE_TIMEOUT=10
-
-# 出力設定
-export DOWNFORCE_OUTPUT_DIR=./reports
-export DOWNFORCE_SCREENSHOT_QUALITY=90
-
-# XARF設定
-export DOWNFORCE_XARF_REPORTER_ORG="Your Org"
-export DOWNFORCE_XARF_REPORTER_DOMAIN="example.com"
-export DOWNFORCE_XARF_REPORTER_EMAIL="reports@example.com"
-
-# 並列処理
-export DOWNFORCE_MAX_PARALLEL=6
-```
+[参照](doc/app-behavior-config.md)
 
 ## 10. メール統合
 
+### 10.1 基本操作
 ```bash
 down-force email draft -upload # IMAP 下書きボックスにセット
 down-force email draft -export # .eml 出力
 down-force email draft -preview # プレビュー表示
 down-force email send-with-confirm # 確認して送信
+down-force email send-with-confirm -no-set-message-id # メッセージIDを設定しない
+down-force email draft -plain-text-only # プレーンテキスト出力
 ```
+
+### メッセージID形式
+
+報告者のメールアドレスのユーザ名を `${SENDER_USERNAME}`、
+報告者のメールのドメインを `${SENDER_DOMAIN}`、
+ユニーク確保のためのランダム文字列を `${RANDOM}`、
+報告IDを `${REPORT_ID}`、として以下のように生成します。
+
+```
+<${SENDER_USERNAME}#${REPORT_ID}%${RANDOM}@${SENDER_DOMAIN}>
+```
+
+例：報告者のメールアドレスが `predator+XYZ@2pc.nexus` で、報告IDが `1234567890` で、ランダム文字列が `abcdefg` の場合
+```plaintext
+<predator+XYZ#1234567890%abcdefg@2pc.nexus>
+```
+
 
 
 ## 11. 利用ライブラリ
@@ -732,6 +698,8 @@ down-force email send-with-confirm # 確認して送信
 - golang.org/x/image@latest
 - github.com/charmbracelet/log@latest
 - github.com/charmbracelet/huh@latest
+- github.com/yuin/goldmark@latest
+- github.com/knadh/koanf/v2@latest
 
 ## 12. コンパイル
 
