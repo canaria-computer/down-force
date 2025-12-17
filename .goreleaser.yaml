@@ -1,4 +1,3 @@
-# .goreleaser.yaml
 version: 2
 
 before:
@@ -17,36 +16,53 @@ builds:
       - -X github.com/canaria-computer/down-force/cmd.version={{.Version}}
     env:
       - CGO_ENABLED=0
-    goos:
-      - linux
-      - darwin
-      - windows
-    goarch:
-      - amd64
-      - arm64
-
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
 
 archives:
   - id: default
     name_template: >-
-      {{ .ProjectName }}_
-      {{- .Version }}_
-      {{- .Os }}_
-      {{- .Arch }}
+      {{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}
     format_overrides:
       - goos: windows
-        format: zip
+        formats: [zip]
     files:
       - README.md
-      - LICENSE
+      - LICENSE*
+
+brews:
+  - name: down-force
+    repository:
+      owner: canaria-computer
+      name: homebrew-tap
+    homepage: https://github.com/canaria-computer/down-force
+    description: Evidence collection CLI application for phishing and illegal copyright infringement websites
+    # GoReleaser側は文字列想定なので、Homebrewの any_of 構造はそのまま渡せません
+    license: "LicenseRef-PolyForm-Strict-1.0.0 OR LicenseRef-PolyForm-Internal-Use-1.0.0"
+    caveats: |
+      This software is dual-licensed under PolyForm Strict License 1.0.0 and PolyForm Internal Use License 1.0.0.
+      See LICENSE files for details.
+
+scoops:
+  - name: down-force
+    repository:
+      owner: canaria-computer
+      name: scoop-bucket
+    homepage: https://github.com/canaria-computer/down-force
+    description: Evidence collection CLI application for phishing and illegal copyright infringement websites
+    license: "PolyForm-Strict-1.0.0 | PolyForm-Internal-Use-1.0.0"
+
+nfpms:
+  - file_name_template: "{{ .ConventionalFileName }}"
+    maintainer: "canaria-collection <121685177+canaria-computer@users.noreply.github.com>"
+    description: Evidence collection CLI application for phishing and illegal copyright infringement websites
+    license: "LicenseRef-PolyForm-Strict-1.0.0 OR LicenseRef-PolyForm-Internal-Use-1.0.0"
+    formats: [deb, rpm, apk]
 
 changelog:
   sort: asc
   filters:
-    exclude:
-      - '^docs:'
-      - '^test:'
-      - '^chore:'
+    exclude: ['^docs:', '^test:', '^chore:']
 
 release:
   github:
@@ -54,3 +70,8 @@ release:
     name: down-force
   draft: false
   prerelease: auto
+  header: |
+    ## License Notice
+    This software is available under dual license:
+    - https://polyformproject.org/licenses/strict/1.0.0
+    - https://polyformproject.org/licenses/internal-use/1.0.0
