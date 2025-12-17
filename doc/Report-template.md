@@ -1,13 +1,9 @@
-# Phishing Report
+# Phishing Report and Takedown Request
 
 **Report ID:** ${REPORT_ID}
 **Created At:** 
 - UTC: ${GENERATED_AT_UTC}
-- Local: ${GENERATED_AT_COMPUTER_LOCALE}
-
----
-
-## Takedown Request
+- Reporter Local: ${GENERATED_AT_COMPUTER_LOCALE}
 
 Dear Abuse Team,
 
@@ -44,8 +40,8 @@ URL: ${EACH_URL}
 - A Record: ${DNS_A_RECORDS}
 - AAAA Record: ${DNS_AAAA_RECORDS}
 - CNAME Record: ${DNS_CNAME_RECORDS}
-- HTTPS Record: ${DNS_HTTPS_RECORDS}
-- SVCB Record: ${DNS_SVCB_RECORDS}
+- HTTPS Record: ${DNS_HTTPS_RECORDS_IF_AVAILABLE}
+- SVCB Record: ${DNS_SVCB_RECORDS_IF_AVAILABLE}
 
 **IP Addresses:**
 - IPv4: ${DOMAIN_IPV4}
@@ -153,9 +149,35 @@ ${MANUAL_ADDITIONAL_EVIDENCE_SECTION}
 
 ---
 
-## Abuse Contacts
+## Abuse Contacts and Information shared
+
+### Contact
 
 ${ABUSE_CONTACTS_LIST}
+
+### Information Sharing & Consent
+
+**Third-party sharing:** I consent to sharing this report and its contents with relevant parties (e.g., hosting providers, ISPs, CERTs, research or victim support organizations) for mitigation and investigation purposes.
+
+**Identity disclosure (third parties):** 
+${IF_CONSENT_IDENTITY_THIRD_PARTIES_IS_TRUE}
+I agree to share my name and contact information.
+${END_IF}
+
+${IF_CONSENT_IDENTITY_THIRD_PARTIES_IS_FALSE}
+I do not agree to share my name and contact information.
+${END_IF}
+
+**Site owner notification:** I consent to notifying the site owner or operator if required for abuse handling.
+
+**Identity disclosure (site owner):**  
+${IF_CONSENT_IDENTITY_SITE_OWNER_IS_TRUE}
+I agree to share my name and contact information.
+${END_IF}
+
+${IF_CONSENT_IDENTITY_SITE_OWNER_IS_FALSE}
+I do not agree to share my name and contact information.
+${END_IF}
 
 ---
 
