@@ -201,8 +201,8 @@ type ReportV1 struct {
     Date           string `json:"Date"`
 }
 
-// XARF v3
-type XARFv3 struct {
+// XARF v3 is old version
+/* type XARFv3 struct {
     Version      string          `json:"Version"`
     ReporterInfo *ReporterInfoV3 `json:"ReporterInfo,omitempty"`
     Disclosure   bool            `json:"Disclosure"`
@@ -236,6 +236,8 @@ type Sample struct {
     Description   string `json:"Description"`
     Payload       string `json:"Payload"`
 }
+*/
+
 ```
 
 ## 3. 出力ディレクトリ構造
@@ -248,7 +250,7 @@ report-GE3TMNJQGY3DOOJZBI/
 ├── Report.md                     # 詳細レポート（report_id含む）
 ├── Summary.md                    # 要約レポート（report_id含む）
 ├── xarf_v1.json                  # XARF v1形式
-├── xarf_v3.json                  # XARF v3形式
+├── xarf_v4.json                  # XARF v4形式
 ├── domain_whois.txt
 ├── ip_whois.txt
 ├── domain_rdap.json
@@ -282,33 +284,40 @@ report-GE3TMNJQGY3DOOJZBI/
 
 ## 4. CLI コマンド設計
 
-### 4.1 メインコマンド（シンプル化）
+### 4.1 メインコマンド（lite）
+
+`lite` コマンドは、シンプルかつ迅速な証拠収集を行うためのメインコマンドです。
 
 ```bash
 # 基本実行（設定ファイル必須）
+# user_agents.name に基づき、UA文字列が自動的に設定ファイルに追記・保存されます。
 down-force lite -c evidence.yaml
 
 # 簡易実行（evidence.yaml, インタラクティブモード）
 down-force lite run
-# 以下と同等: down-force lite -c evidence.yaml -interactive
-
-# オプション（プログラム動作制御のみ）
---config, -c          # 設定ファイルパス（必須）
---output, -o          # 出力ディレクトリ（デフォルト: ./reports）
---parallel, -p        # 並列実行数（デフォルト: 6）
---no-screenshot       # スクリーンショット無効
---no-har              # HAR出力無効
---no-html             # HTML取得無効
---no-whois            # WHOIS検索無効
---timeout             # 全体タイムアウト(秒)
---verbose, -v         # 詳細ログ
---dry-run             # 実行内容の確認のみ
+# 以下と同等: down-force lite -c evidence.yaml --interactive
 ```
 
-**設計原則:**
-- URL、ブランド名などのコンテンツ情報はすべて `evidence.yaml` で指定
-- CLI引数は「プログラムの動作制御」のみ（並列数、タイムアウトなど）
-- Docker Composeのようなシンプルさを追求
+#### オプション
+
+| オプション      | 短縮 | 説明                                     | デフォルト       |
+| :-------------- | :--- | :--------------------------------------- | :--------------- |
+| `--config`      | `-c` | 設定ファイルパス                         | `evidence.yaml`  |
+| `--interactive` | `-i` | インタラクティブモード（ヘッドフル起動） | `false`          |
+| `--browser`     | `-b` | 使用するブラウザ実行ファイルのパス       | 組み込みchromium |
+| `--no-complete` |      | 設定ファイルの自動補完・保存を無効化     | `false`          |
+
+**補完と保存の動作:**
+デフォルトでは、`evidence.yaml` 内のUser Agent設定で `user_agent_string` が省略されている場合、組み込みのプロファイルから自動的に補完を行い、**設定ファイルを上書き保存**します。
+これにより、収集に使用された正確なUser Agent文字列が設定ファイル内に残り、将来的な再現性（Idempotency）が担保されます。
+もし設定ファイルを変更したくない（読み取り専用で使用したい）場合は、`--no-complete` フラグを指定してください。
+
+**`lite run` コマンドの関係:**
+`down-force lite run` は、頻繁に利用される「`evidence.yaml` を使用したインタラクティブ実行」へのエイリアスです。
+内部的には `down-force lite -c evidence.yaml -i` を呼び出しているのと同等ですが、`--no-complete` は指定できず、常に設定ファイルの補完・保存が行われます。
+HTML要素のセレクタ確認や、CAPTCHAの手動突破が必要な場合に便利です。
+
+**`--browser`** オプションは起動するブラウザを指定します。パスを指定することで、組み込みのブラウザではなく、任意のブラウザを使用することができます。
 
 ### 4.2 初期化コマンド
 

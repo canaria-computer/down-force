@@ -16,7 +16,7 @@ var runCmd = &cobra.Command{
 This command runs the lite evidence collection in interactive mode using the 'evidence.yaml' configuration file.`,
 	Run: func(cmd *cobra.Command, args []string) {
 		// Shorthand for: down-force lite -c evidence.yaml -interactive
-		executeLiteCollection("evidence.yaml", true, browserPath)
+		executeLiteCollection("evidence.yaml", true, browserPath, false)
 	},
 }
 

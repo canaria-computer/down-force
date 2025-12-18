@@ -40,6 +40,7 @@ var (
 	interactiveMode bool
 	configPath      string
 	browserPath     string
+	noComplete      bool
 )
 
 // liteCmd represents the lite command
@@ -49,11 +50,11 @@ var liteCmd = &cobra.Command{
 	Long: `Lite version for quick evidence collection.
 Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA, login).`,
 	Run: func(cmd *cobra.Command, args []string) {
-		executeLiteCollection(configPath, interactiveMode, browserPath)
+		executeLiteCollection(configPath, interactiveMode, browserPath, noComplete)
 	},
 }
 
-func executeLiteCollection(confPath string, isInteractive bool, browserPath string) {
+func executeLiteCollection(confPath string, isInteractive bool, browserPath string, noComplete bool) {
 	// 1. Load Configuration
 	cfg, modified, err := config.LoadAndCompleteConfig(confPath)
 	if err != nil {
@@ -61,6 +62,12 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 	if modified {
 		log.Info("Configuration augmented with builtin user agents")
+		if !noComplete {
+			if err := config.SaveConfig(confPath, cfg); err != nil {
+				log.Fatalf("Failed to save completed config: %v", err)
+			}
+			log.Infof("✅ Updated %s with complete user agent strings", confPath)
+		}
 	}
 
 	// 2. Get Access Info (Common)
@@ -519,4 +526,5 @@ func init() {
 	liteCmd.Flags().BoolVarP(&interactiveMode, "interactive", "i", false, "Enable interactive mode (headful browser, manual trigger)")
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
+	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
 }
