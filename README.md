@@ -2,63 +2,9 @@
 
 フィッシング証拠収集CLIツールの詳細設計
 
-## 1. プロジェクト構造
+## 1. プロジェクト目的
 
-```
-down-force/
-├── cmd/
-│   ├── root.go                 # Cobraルートコマンド
-│   ├── lite.go                 # liteモードコマンド
-│   ├── run.go                  # lite runショートカット
-│   ├── init.go                 # 設定ファイル初期化コマンド
-│   ├── validate.go             # 設定ファイル検証コマンド
-│   └── zip.go                  # レポートZIP化コマンド
-├── internal/
-│   ├── config/
-│   │   ├── config.go           # 設定構造体と読み込み
-│   │   ├── template.go         # YAMLテンプレート
-│   │   ├── validator.go        # 設定バリデーション
-│   │   └── schema.go           # JSONスキーマ定義
-│   ├── browser/
-│   │   ├── manager.go          # ブラウザセッション管理
-│   │   ├── screenshot.go       # スクリーンショット処理
-│   │   ├── network.go          # ネットワーク監視
-│   │   ├── html_capture.go     # 初期HTML取得
-│   │   └── useragent.go        # UA定義
-│   ├── analyzer/
-│   │   ├── redirect.go         # リダイレクト解析
-│   │   ├── dns.go              # DNS/IP解決
-│   │   └── har.go              # HAR出力
-│   ├── whois/
-│   │   ├── whois.go            # WHOIS検索
-│   │   ├── rdap.go             # RDAP検索
-│   │   └── abuse.go            # Abuse先抽出
-│   ├── reporter/
-│   │   ├── report.go           # Report.md生成
-│   │   ├── summary.go          # Summary.md生成
-│   │   ├── xarf_v1.go          # XARF v1生成
-│   │   ├── xarf_v3.go          # XARF v3生成
-│   │   └── templates.go        # レポートテンプレート
-│   └── utils/
-│       ├── base32.go           # BASE32エンコード
-│       ├── image.go            # 画像処理
-│       ├── access_info.go      # アクセス情報自動取得
-│       └── zip.go              # ZIP化
-├── pkg/
-│   └── models/
-│       ├── evidence.go         # 証拠データ構造
-│       ├── network.go          # ネットワークデータ
-│       ├── whois.go            # WHOISデータ
-│       └── xarf.go             # XARFデータ
-├── schema/
-│   └── evidence.schema.json    # evidence.yaml用JSONスキーマ
-├── .goreleaser.yaml
-├── go.mod
-├── go.sum
-├── main.go
-├── LICENSE
-└── README.md
-```
+<!-- Todo -->
 
 ## 2. データ構造設計
 
