@@ -47,11 +47,11 @@ type ReportData struct {
 func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
 	// Format timestamp as "Local (Zone) / UTC (ISO 8601)"
 	now := time.Now()
-	localTime := now.Format("2006-01-02 15:04:05 (MST)")
+	localTime := now.Format(time.RFC3339)
 	utcTime := now.UTC().Format(time.RFC3339)
 	generatedAt := fmt.Sprintf("%s / %s", localTime, utcTime)
 
-	accessTimestamp := accessInfo.Timestamp.Format("2006-01-02 15:04:05 (MST)") + " / " + accessInfo.Timestamp.UTC().Format(time.RFC3339)
+	accessTimestamp := accessInfo.Timestamp.Format(time.RFC3339) + " / " + accessInfo.Timestamp.UTC().Format(time.RFC3339)
 
 	data := ReportData{
 		ReportID:             reportID,
