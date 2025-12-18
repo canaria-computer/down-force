@@ -484,9 +484,7 @@ down-force complete <config-file> --dry-run
 9. 各UAのリダイレクトチェーン解析
     └─ それぞれのHARから独立して解析
     ↓
-10. Abuse連絡先抽出
-    ↓
-11. レポート生成
+10. レポート生成
     ├─ evidence.json
     ├─ Report.md（report_id含む）
     ├─ Summary.md（report_id含む）
@@ -494,7 +492,7 @@ down-force complete <config-file> --dry-run
     ├─ xarf_v3.json
     ├─ abuse_report_draft_{report_id}.eml
     ↓
-12. 完了
+11. 完了
 
 1 Email 送信/ 下書きセット
 ```
@@ -531,35 +529,7 @@ OK.
 
 ## 7. Summary.md テンプレート
 
-```markdown
-# Phishing Report Summary
-
-**ID:** ${REPORT_ID} | **Date:** ${DATE}
-
-## Request
-Immediate takedown of phishing site impersonating ${BRAND}
-
-## Target
-- **Phish:** ${PHISHING_URL}
-- **Legit:** ${LEGITIMATE_DOMAIN}
-
-## Access
-- **From:** ${ACCESS_IPV4} (${ACCESS_LOCATION})
-- **When:** ${TIMESTAMP}
-- **UA:** ${UA_COUNT} tested
-
-## Infrastructure
-- **IP:** ${PHISHING_IPV4}
-- **ISP:** ${HOSTING_ISP}
-- **ASN:** ${HOSTING_ASN}
-
-## Redirects
-${FIRST_URL} → ... → ${FINAL_URL}
-(${REDIRECT_COUNT} hops)
-
-## Evidence
-${SCREENSHOT_COUNT} screenshots, ${HAR_COUNT} HARs included
-```
+[参照](doc/Summary-template.md)
 
 ## 8. べき等性の実装
 
