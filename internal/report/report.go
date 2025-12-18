@@ -65,7 +65,14 @@ Could you please review this case and take appropriate action?
 {{end}}
 All evidence files are included in this report package.
 
+
+{{if .Notes}}
+## Notes
+
+{{.Notes}}
+{{end}}
 {{if .AbuseContactsList}}## Abuse Contacts
+
 
 {{.AbuseContactsList}}
 {{end}}
@@ -100,6 +107,7 @@ type ReportData struct {
 	HARCount             int
 	HTMLCount            int
 	AbuseContactsList    string
+	Notes                string
 }
 
 // Generate creates the Report.md file
@@ -133,6 +141,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 		HARCount:             0,
 		HTMLCount:            0,
 		AbuseContactsList:    "", // Empty, section will be hidden
+		Notes:                cfg.Notes,
 	}
 
 	if targetGeo != nil {
