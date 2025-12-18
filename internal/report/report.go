@@ -1,6 +1,7 @@
 package report
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,76 +12,8 @@ import (
 	"github.com/canaria-computer/down-force/internal/utils"
 )
 
-// ReportTemplate is the markdown template for the report
-const ReportTemplate = `# Phishing Report
-
-{{if .ReportID}}**Report ID:** {{.ReportID}}
-{{end}}**Created At:** {{.GeneratedAt}}
-
----
-
-## Takedown Request
-
-Dear Abuse Team,
-
-I am reporting a phishing site that is impersonating  [{{.Brand}}] ({{.LegitimateURL}}) in an attempt to steal credentials.
-Could you please review this case and take appropriate action?
-
-## Target Information
-
-- **Impersonated Brand:** {{.Brand}}
-- **Legitimate Domain:** {{.LegitimateDomain}}
-- **Legitimate URL:** {{.LegitimateURL}}
-- **Phishing URL:** {{.PhishingURL}}
-
-## Access Details
-
-- **Access From IPv4:** {{.AccessIPv4}}
-{{if .AccessIPv6}}- **Access From IPv6:** {{.AccessIPv6}}
-{{end}}- **Location:** {{.AccessLocation}}
-- **ASN / ISP:** {{.AccessASN}} / {{.AccessISP}}
-- **Timestamp:** {{.AccessTimestamp}}
-- **User Agents Tested:** {{.UACount}} different browsers
-
-## Phishing Site Infrastructure
-
-### IP Addresses
-- **IPv4:** {{.PhishingIPv4}}
-{{if .PhishingIPv6}}- **IPv6:** {{.PhishingIPv6}}
-{{end}}
-### Hosting Information
-- **ASN:** {{.HostingASN}}
-- **ISP:** {{.HostingISP}}
-- **Country:** {{.HostingCountry}}
-
-## Redirect Chain
-
-{{.RedirectChainDetails}}
-
-## Evidence
-
-- **Screenshots:** {{.ScreenshotCount}} files captured
-{{if .HARCount}}- **HAR Files:** {{.HARCount}} network traces available
-{{end}}{{if .HTMLCount}}- **Initial HTML:** {{.HTMLCount}} source files preserved
-{{end}}
-All evidence files are included in this report package.
-
-
-{{if .Notes}}
-## Notes
-
-{{.Notes}}
-{{end}}
-{{if .AbuseContactsList}}## Abuse Contacts
-
-
-{{.AbuseContactsList}}
-{{end}}
----
-
-**Note:**
-Report ID: {{.ReportID}}
-`
+//go:embed report.tmpl
+var reportTemplate string
 
 // ReportData holds the data for the report template
 type ReportData struct {
@@ -162,7 +95,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 	}
 	defer f.Close()
 
-	tmpl, err := template.New("report").Parse(ReportTemplate)
+	tmpl, err := template.New("report").Parse(reportTemplate)
 	if err != nil {
 		return fmt.Errorf("failed to parse report template: %w", err)
 	}
