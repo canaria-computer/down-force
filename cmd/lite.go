@@ -34,6 +34,7 @@ import (
 	"golang.org/x/net/idna"
 
 	"github.com/canaria-computer/down-force/internal/report"
+	"github.com/canaria-computer/down-force/internal/whois"
 )
 
 var (
@@ -68,6 +69,44 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 			}
 			log.Infof("✅ Updated %s with complete user agent strings", confPath)
 		}
+	}
+
+	// 1.5. Pre-flight Check (WHOIS/RDAP)
+	uPre, err := url.Parse(cfg.Target.URL)
+	if err == nil {
+		host := uPre.Hostname()
+		// Only check if it's not an IP address
+		if net.ParseIP(host) == nil {
+			log.Info("Performing pre-flight domain check...", "domain", host)
+			// We use RDAP for status check as it provides machine-readable status
+			res, err := whois.LookupDomain(host)
+			if err != nil {
+				log.Warn("Failed to lookup domain info (non-fatal)", "error", err)
+			} else {
+				status := whois.CheckDomainStatus(res)
+				log.Info("Domain status verified", "status", status.String())
+
+				if status.ShouldAbort() {
+					log.Error("Target domain is suspended or pending delete. Aborting operation.", "status", status.String())
+					fmt.Printf("❌ Critical Domain Status: %s. The domain is likely inactive.\n", status.String())
+					return
+				}
+			}
+		}
+	}
+
+	// 1.8. Reachability Check
+	// Use the first user agent for the reachability check
+	checkUA := "Mozilla/5.0 (compatible; DownForce/1.0)" // Fallback
+	if len(cfg.UserAgents) > 0 {
+		checkUA = cfg.UserAgents[0].UserAgentString
+	}
+	if err := utils.CheckReachability(cfg.Target.URL, checkUA); err != nil {
+		// Log error is handled in utils, but we need to stop.
+		// User requested: "ログへ出力はしつつ、レポートには記載しないで処理を入れてください"
+		// If unreachable, we abort to avoid wasting CDP resources.
+		fmt.Printf("❌ Target URL %s is unreachable. Aborting.\n", cfg.Target.URL)
+		return
 	}
 
 	// 2. Get Access Info (Common)

@@ -387,17 +387,12 @@ down-force complete <config-file> --dry-run
    ├─ IPv4/IPv6アドレス取得
    └─ DNS解決失敗 → 終了
    ↓
-3. WHOIS/RDAP事前確認（早期終了判定）✅ **実装済み**: `internal/whois/rdap.go`, `internal/whois/whois.go`
-   ├─ ドメインWHOIS
-   ├─ ドメインRDAP
-   ├─ Domain Status確認
-   │   ├─ clientHold → 警告して終了
-   │   ├─ serverHold → 警告して終了
-   │   ├─ pendingDelete → 警告して終了
-   │   └─ OK → 続行
-   ├─ IP WHOIS
-   ├─ IP RDAP
-   └─ IPv6 RDAP（該当時）
+3. WHOIS/RDAP事前確認（早期終了判定）✅ **実装済み**: `cmd/lite.go`, `internal/whois/rdap.go`
+   - `lite` コマンド実行時に自動的にチェックされます。
+   - **中断**: ドメインステータスが `clientHold`, `serverHold`, `pendingDelete` の場合 (明確に停止している場合)。
+   - **続行**: ステータスが `OK` の場合、またはWHOIS/RDAPの取得に失敗した場合 (Fail-open)。
+   ├─ ドメインWHOIS (`github.com/likexian/whois`)
+   └─ ドメインRDAP (`github.com/openrdap/rdap`)
    ↓
 4. アクセス情報の取得/検証
    ├─ プロキシ未使用時

@@ -4,12 +4,11 @@ Copyright © 2025 canaria-computer
 package whois
 
 import (
-	"bufio"
-	"fmt"
-	"net"
 	"regexp"
 	"strings"
-	"time"
+
+	"github.com/likexian/whois"
+	whoisparser "github.com/likexian/whois-parser"
 )
 
 // WHOISResult represents the result of a WHOIS lookup
@@ -20,83 +19,35 @@ type WHOISResult struct {
 	Error       string   `json:"error,omitempty"`
 }
 
-// whoisServers maps TLDs to their WHOIS servers
-var whoisServers = map[string]string{
-	"com":  "whois.verisign-grs.com",
-	"net":  "whois.verisign-grs.com",
-	"org":  "whois.pir.org",
-	"info": "whois.afilias.net",
-	"io":   "whois.nic.io",
-	"co":   "whois.nic.co",
-	"me":   "whois.nic.me",
-	"jp":   "whois.jprs.jp",
-}
-
-// LookupWHOIS performs a WHOIS lookup for a domain
+// LookupWHOIS performs a WHOIS lookup for a domain using likexian/whois
 func LookupWHOIS(domain string) (*WHOISResult, error) {
 	result := &WHOISResult{
 		Domain: domain,
 	}
 
-	// Get TLD
-	parts := strings.Split(domain, ".")
-	if len(parts) < 2 {
-		result.Error = "invalid domain"
-		return result, nil
-	}
-	tld := parts[len(parts)-1]
-
-	// Find WHOIS server
-	server, ok := whoisServers[strings.ToLower(tld)]
-	if !ok {
-		server = "whois.iana.org"
-	}
-
-	// Query WHOIS server
-	rawText, err := queryWHOIS(server, domain)
+	// 1. Query WHOIS using library
+	rawText, err := whois.Whois(domain)
 	if err != nil {
 		result.Error = err.Error()
 		return result, nil
 	}
-
 	result.RawText = rawText
+
+	// 2. Parse WHOIS to get structured data (optional check)
+	// We primarily want abuse emails, which we can extract from raw text or parsed data.
+	parsed, err := whoisparser.Parse(rawText)
+	if err == nil {
+		// TODO: Extract abuse emails from parsed data
+		_ = parsed
+	}
+
+	// 3. Extract Abuse Emails
 	result.AbuseEmails = ExtractAbuseEmails(rawText)
 
 	return result, nil
 }
 
-// queryWHOIS sends a WHOIS query to the specified server
-func queryWHOIS(server, domain string) (string, error) {
-	conn, err := net.DialTimeout("tcp", server+":43", 10*time.Second)
-	if err != nil {
-		return "", fmt.Errorf("connection failed: %w", err)
-	}
-	defer conn.Close()
-
-	conn.SetDeadline(time.Now().Add(30 * time.Second))
-
-	// Send query
-	_, err = conn.Write([]byte(domain + "\r\n"))
-	if err != nil {
-		return "", fmt.Errorf("write failed: %w", err)
-	}
-
-	// Read response
-	var result strings.Builder
-	scanner := bufio.NewScanner(conn)
-	for scanner.Scan() {
-		result.WriteString(scanner.Text())
-		result.WriteString("\n")
-	}
-
-	if err := scanner.Err(); err != nil {
-		return "", fmt.Errorf("read failed: %w", err)
-	}
-
-	return result.String(), nil
-}
-
-// abuseEmailRegex matches email addresses in lines containing "abuse"
+// abuseLineRegex matches email addresses in lines containing "abuse"
 // Pattern: finds email addresses on lines that contain the word "abuse"
 var abuseLineRegex = regexp.MustCompile(`(?i)abuse.*?([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`)
 
