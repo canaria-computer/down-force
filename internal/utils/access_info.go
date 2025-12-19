@@ -22,8 +22,6 @@ const (
 	CacheFileName         = "access_info_cache.json"
 )
 
-// --- Data Structures ---
-
 // AccessInfo is the final, user-facing structure for access information.
 type AccessInfo struct {
 	FromIPv4  string    `json:"from_ipv4"`
@@ -62,8 +60,6 @@ type AccessInfoResult struct {
 	GeoInfo *GeoIPInfo
 }
 
-// --- Errors ---
-
 type InconsistentIPError struct {
 	Message string
 	Results map[string]string
@@ -85,8 +81,6 @@ type apiError struct {
 func (e *apiError) Error() string {
 	return fmt.Sprintf("api error from %s: %s", e.Provider, e.Message)
 }
-
-// --- Public Functions ---
 
 // GetGeoIPInfo fetches GeoIP information for a specific IP.
 func GetGeoIPInfo(ip string) (*GeoIPInfo, error) {
@@ -126,8 +120,6 @@ func GetAccessInfo(forceRefresh bool) (*AccessInfo, error) {
 
 	return finalInfo, nil
 }
-
-// --- Cache Management ---
 
 func getCacheDir() string {
 	return filepath.Join(os.TempDir(), "down-force-cache")
@@ -183,8 +175,6 @@ func saveCache(info *AccessInfo) error {
 
 	return os.WriteFile(getCachePath(), data, 0644)
 }
-
-// --- API Fetching and Verification ---
 
 func fetchAccessInfo() (*AccessInfoResult, error) {
 	result := &AccessInfoResult{}
@@ -363,11 +353,4 @@ func formatLocation(geo *GeoIPInfo) string {
 		return geo.Country
 	}
 	return "Unknown"
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

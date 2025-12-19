@@ -18,14 +18,6 @@ type UserAgentProfile struct {
 
 // BuiltinUserAgents contains pre-defined user agent profiles
 // These can be referenced by name in evidence.yaml without specifying the full UA string
-//
-// Default selection strategy:
-// |         | Mobile            | Desktop           |
-// | ------- | ----------------- | ----------------- |
-// | Chrome  | build in + optout | build in + optout |
-// | Safari  | build in + optout | build in + optin  |
-// | Firefox | build in + optin  | build in + optin  |
-// | Samsung | build in + optout | N/A               |
 var BuiltinUserAgents = map[string]UserAgentProfile{
 	// Desktop Browsers
 	"Desktop_Chrome": {

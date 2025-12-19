@@ -51,25 +51,20 @@ func init() {
 func runValidate(cmd *cobra.Command, args []string) {
 	configPath := args[0]
 
-	// Check if config file exists
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
 		log.Fatalf("❌ Config file not found: %s", configPath)
 	}
-
-	// Find schema file
 	schemaPath, err := findSchemaPath()
 	if err != nil {
 		log.Fatalf("❌ Failed to find schema: %v", err)
 	}
 
-	// Validate
 	strict := !validateLax
 	result, err := config.ValidateConfigFromFile(configPath, schemaPath, strict)
 	if err != nil {
 		log.Fatalf("❌ Validation failed: %v", err)
 	}
 
-	// Report results
 	if result.Valid {
 		mode := "strict"
 		if validateLax {
@@ -99,14 +94,12 @@ func runValidate(cmd *cobra.Command, args []string) {
 
 // findSchemaPath locates the JSON schema file
 func findSchemaPath() (string, error) {
-	// Try relative paths first
 	candidates := []string{
 		"schema/evidence.schema.json",
 		"../schema/evidence.schema.json",
 		"../../schema/evidence.schema.json",
 	}
 
-	// Get executable path and try relative to it
 	execPath, err := os.Executable()
 	if err == nil {
 		execDir := filepath.Dir(execPath)

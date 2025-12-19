@@ -106,7 +106,6 @@ func parseIPAPIResponse(body []byte, ip string) (*GeoIPInfo, error) {
 	}, nil
 }
 
-// parseASField extracts the ASN number and combines the ISP info.
 func parseASField(as, isp string) (string, string) {
 	parts := strings.Fields(as)
 	if len(parts) > 0 && strings.HasPrefix(parts[0], "AS") {

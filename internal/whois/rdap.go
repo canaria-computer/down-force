@@ -179,7 +179,6 @@ func extractAbuseEmailsFromEntities(entities []rdap.Entity) []string {
 
 	var processEntity func(entity rdap.Entity)
 	processEntity = func(entity rdap.Entity) {
-		// Check if this is an abuse contact
 		isAbuse := false
 		for _, role := range entity.Roles {
 			if strings.ToLower(role) == "abuse" {
@@ -189,7 +188,6 @@ func extractAbuseEmailsFromEntities(entities []rdap.Entity) []string {
 		}
 
 		if isAbuse && entity.VCard != nil {
-			// Extract email from VCard
 			email := extractVCardEmail(entity.VCard)
 			if email != "" && !seen[email] {
 				seen[email] = true
@@ -197,7 +195,6 @@ func extractAbuseEmailsFromEntities(entities []rdap.Entity) []string {
 			}
 		}
 
-		// Process nested entities
 		for _, subEntity := range entity.Entities {
 			processEntity(subEntity)
 		}

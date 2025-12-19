@@ -49,12 +49,10 @@ func init() {
 func runComplete(cmd *cobra.Command, args []string) {
 	configPath := args[0]
 
-	// Check if config file exists
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
 		log.Fatalf("❌ Config file not found: %s", configPath)
 	}
 
-	// Load and complete config
 	cfg, modified, err := config.LoadAndCompleteConfig(configPath)
 	if err != nil {
 		log.Fatalf("❌ Failed to load config: %v", err)
@@ -65,7 +63,6 @@ func runComplete(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	// Show what was completed
 	fmt.Println("📝 Changes to be applied:")
 	fmt.Println()
 
@@ -84,7 +81,6 @@ func runComplete(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	// Save the completed config
 	if err := config.SaveConfig(configPath, cfg); err != nil {
 		log.Fatalf("❌ Failed to save config: %v", err)
 	}

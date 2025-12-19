@@ -45,7 +45,6 @@ type ReportData struct {
 
 // Generate creates the Report.md file
 func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
-	// Format timestamp as "Local (Zone) / UTC (ISO 8601)"
 	now := time.Now()
 	localTime := now.Format(time.RFC3339)
 	utcTime := now.UTC().Format(time.RFC3339)

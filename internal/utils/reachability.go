@@ -26,7 +26,7 @@ func CheckReachability(targetURL string, userAgent string) error {
 		TLSHandshakeTimeout:   20 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second,
 		ExpectContinueTimeout: 2 * time.Second,
-		DisableKeepAlives:     true, // Ensure connection is closed immediately after check to save resources
+		DisableKeepAlives:     true,
 	}
 
 	client := &http.Client{
