@@ -74,27 +74,30 @@ Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA,
 func executeLiteCollection(confPath string, isInteractive bool, browserPath string, noComplete bool) {
 	cfg, modified, err := config.LoadAndCompleteConfig(confPath)
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
+		log.Fatalf("Failed to load config from %s: %v\n💡 Tip: Run 'down-force init' to create a config file", confPath, err)
 	}
 
 	if modified {
 		log.Info("Configuration augmented with builtin user agents")
 		if !noComplete {
 			if err := config.SaveConfig(confPath, cfg); err != nil {
-				log.Fatalf("Failed to save completed config: %v", err)
+				log.Warn("Failed to save completed config", "error", err)
+				log.Info("Continuing with in-memory config...")
+			} else {
+				log.Infof("✅ Updated %s with complete user agent strings", confPath)
 			}
-			log.Infof("✅ Updated %s with complete user agent strings", confPath)
 		}
 	}
 
 	if err := performPreflightChecks(cfg.Target.URL, cfg.UserAgents); err != nil {
-		fmt.Printf("❌ %v\n", err)
-		return
+		log.Errorf("❌ Preflight check failed: %v", err)
+		log.Warn("Continuing anyway as the issue may be transient...")
 	}
 
 	accessInfo, err := utils.GetAccessInfo(false)
 	if err != nil {
 		log.Warn("Failed to get access info", "error", err)
+		log.Warn("Continuing without access info - reports will be incomplete")
 	} else {
 		log.Info("Access info retrieved", "ip", accessInfo.FromIPv4, "country", accessInfo.Country)
 	}
@@ -157,12 +160,16 @@ func generateReportID(configReportID string) string {
 func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportID string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
 	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
 
+	var successCount int
+	var failureCount int
+
 	for _, ua := range userAgents {
 		log.Info("Processing User Agent", "name", ua.Name)
 
 		uaDir := filepath.Join(reportID, ua.Name)
 		if err := os.MkdirAll(uaDir, dirPermissions); err != nil {
 			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
+			failureCount++
 			continue
 		}
 
@@ -175,7 +182,16 @@ func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, re
 
 		if err != nil {
 			log.Errorf("Processing failed for %s: %v", ua.Name, err)
+			failureCount++
+		} else {
+			successCount++
 		}
+	}
+
+	log.Info("Processing completed", "success", successCount, "failed", failureCount, "total", len(userAgents))
+	
+	if successCount == 0 {
+		log.Fatalf("All user agents failed to process")
 	}
 }
 
@@ -184,7 +200,11 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 	if err != nil {
 		return err
 	}
-	defer browser.MustClose()
+	defer func() {
+		if err := browser.Close(); err != nil {
+			log.Warn("Failed to close browser", "error", err)
+		}
+	}()
 
 	if err := navigateAndSetup(page, targetURL, ua); err != nil {
 		return err
@@ -228,7 +248,11 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 	if err != nil {
 		return err
 	}
-	defer browser.MustClose()
+	defer func() {
+		if err := browser.Close(); err != nil {
+			log.Warn("Failed to close browser", "error", err)
+		}
+	}()
 
 	if err := navigateAndSetup(page, targetURL, ua); err != nil {
 		return err
@@ -248,15 +272,29 @@ func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Pa
 		l.Bin(browserPath)
 	}
 
-	u := l.MustLaunch()
-	browser := rod.New().ControlURL(u).MustConnect()
-	page := stealth.MustPage(browser)
+	u, err := l.Launch()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to launch browser: %w", err)
+	}
+
+	browser := rod.New().ControlURL(u)
+	if err := browser.Connect(); err != nil {
+		return nil, nil, fmt.Errorf("failed to connect to browser: %w", err)
+	}
+
+	page, err := stealth.Page(browser)
+	if err != nil {
+		browser.Close()
+		return nil, nil, fmt.Errorf("failed to create stealth page: %w", err)
+	}
 
 	return browser, page, nil
 }
 
 func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfig) error {
-	page.MustNavigate(targetURL)
+	if err := page.Navigate(targetURL); err != nil {
+		return fmt.Errorf("failed to navigate to URL: %w", err)
+	}
 
 	if ua.UserAgentString != "" {
 		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
@@ -265,12 +303,24 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 	}
 
 	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
-		page.MustSetViewport(ua.ViewportWidth, ua.ViewportHeight, 1.0, false)
+		if err := page.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
+			Width:             ua.ViewportWidth,
+			Height:            ua.ViewportHeight,
+			DeviceScaleFactor: 1.0,
+			Mobile:            false,
+		}); err != nil {
+			return fmt.Errorf("failed to set viewport: %w", err)
+		}
 	}
 
 	log.Info("Waiting for page load...")
-	page.MustWaitLoad()
-	page.MustWaitIdle()
+	if err := page.WaitLoad(); err != nil {
+		return fmt.Errorf("failed to wait for page load: %w", err)
+	}
+	
+	if err := page.WaitIdle(time.Minute); err != nil {
+		return fmt.Errorf("failed to wait for page idle: %w", err)
+	}
 
 	return nil
 }
@@ -491,15 +541,22 @@ func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *uti
 	targetIPv4, targetIPv6, targetGeo := resolveTargetInfo(targetURL)
 
 	var screenshots []string
-	filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && strings.HasSuffix(info.Name(), ".png") {
+	if err := filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			log.Warn("Error walking directory", "path", path, "error", err)
+			return nil // Continue walking despite errors
+		}
+		if !info.IsDir() && strings.HasSuffix(info.Name(), ".png") {
 			screenshots = append(screenshots, path)
 		}
 		return nil
-	})
+	}); err != nil {
+		log.Warn("Failed to scan screenshots", "error", err)
+	}
 
 	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
-		log.Error("Failed to generate report", "error", err)
+		log.Errorf("Failed to generate report: %v", err)
+		log.Warn("Evidence collection completed but report generation failed")
 	} else {
 		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
 	}

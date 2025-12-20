@@ -86,6 +86,7 @@ func (e *InconsistentIPError) Error() string {
 	return fmt.Sprintf("%s. Results: %s", e.Message, strings.Join(providers, ", "))
 }
 
+// apiError represents an error from an API provider.
 type apiError struct {
 	Provider string
 	Message  string
@@ -134,12 +135,14 @@ func GetAccessInfo(forceRefresh bool) (*AccessInfo, error) {
 	return finalInfo, nil
 }
 
-func getCacheDir() string {
+// GetCacheDir returns the directory path for cache storage.
+func GetCacheDir() string {
 	return filepath.Join(os.TempDir(), "down-force-cache")
 }
 
-func getCachePath() string {
-	return filepath.Join(getCacheDir(), CacheFileName)
+// GetCachePath returns the full path to the cache file.
+func GetCachePath() string {
+	return filepath.Join(GetCacheDir(), CacheFileName)
 }
 
 func generateCacheKey() string {
@@ -149,7 +152,7 @@ func generateCacheKey() string {
 }
 
 func loadCache() (*CachedAccessInfo, bool) {
-	path := getCachePath()
+	path := GetCachePath()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, false
@@ -168,7 +171,7 @@ func loadCache() (*CachedAccessInfo, bool) {
 }
 
 func saveCache(info *AccessInfo) error {
-	dir := getCacheDir()
+	dir := GetCacheDir()
 	if err := os.MkdirAll(dir, dirPermissions); err != nil {
 		return err
 	}
@@ -186,7 +189,7 @@ func saveCache(info *AccessInfo) error {
 		return err
 	}
 
-	return os.WriteFile(getCachePath(), data, filePermissions)
+	return os.WriteFile(GetCachePath(), data, filePermissions)
 }
 
 func fetchAccessInfo() (*AccessInfoResult, error) {

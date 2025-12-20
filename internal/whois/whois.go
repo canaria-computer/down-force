@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/charmbracelet/log"
 	"github.com/likexian/whois"
 	whoisparser "github.com/likexian/whois-parser"
 )
@@ -35,9 +36,9 @@ func LookupWHOIS(domain string) (*WHOISResult, error) {
 
 	// 2. Parse WHOIS to get structured data (optional check)
 	// We primarily want abuse emails, which we can extract from raw text or parsed data.
-	if parsed, err := whoisparser.Parse(rawText); err == nil {
-		// TODO: Extract abuse emails from parsed data
-		_ = parsed
+	// The parsed data is currently not used as we extract abuse emails directly from raw text.
+	if _, err := whoisparser.Parse(rawText); err != nil {
+		log.Debug("WHOIS parsing failed (non-fatal)", "error", err)
 	}
 
 	// 3. Extract Abuse Emails

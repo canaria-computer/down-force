@@ -1,40 +1,45 @@
 /*
-Copyright © 2025 NAME HERE <EMAIL ADDRESS>
-
+Copyright © 2025 canaria-computer
 */
 package cmd
 
 import (
-	"fmt"
-
+	"github.com/canaria-computer/down-force/internal/utils"
+	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
 
 // refreshCmd represents the refresh command
 var refreshCmd = &cobra.Command{
 	Use:   "refresh",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Short: "Refresh cached access information",
+	Long: `Force refresh the cached access information by fetching fresh data from IP providers.
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("refresh called")
-	},
+This clears the existing cache and immediately fetches new access information,
+then displays the updated data.
+
+Example:
+  down-force cache refresh
+`,
+	Run: runCacheRefresh,
 }
 
 func init() {
 	cacheCmd.AddCommand(refreshCmd)
+}
 
-	// Here you will define your flags and configuration settings.
+func runCacheRefresh(cmd *cobra.Command, args []string) {
+	log.Info("Refreshing access information...")
 
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// refreshCmd.PersistentFlags().String("foo", "", "A help for foo")
+	accessInfo, err := utils.GetAccessInfo(true) // Force refresh
+	if err != nil {
+		log.Fatalf("Failed to refresh access info: %v", err)
+	}
 
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// refreshCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	log.Info("✅ Cache refreshed successfully")
+	log.Info("Access info", 
+		"ipv4", accessInfo.FromIPv4,
+		"country", accessInfo.Country,
+		"location", accessInfo.Location,
+	)
 }

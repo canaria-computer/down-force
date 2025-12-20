@@ -1,40 +1,45 @@
 /*
-Copyright © 2025 NAME HERE <EMAIL ADDRESS>
-
+Copyright © 2025 canaria-computer
 */
 package cmd
 
 import (
-	"fmt"
+	"os"
 
+	"github.com/canaria-computer/down-force/internal/utils"
+	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
 
 // clearCmd represents the clear command
 var clearCmd = &cobra.Command{
 	Use:   "clear",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Short: "Clear cached access information",
+	Long: `Remove the cached access information file.
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("clear called")
-	},
+This forces the next evidence collection to fetch fresh access information
+from IP providers instead of using cached data.
+
+Example:
+  down-force cache clear
+`,
+	Run: runCacheClear,
 }
 
 func init() {
 	cacheCmd.AddCommand(clearCmd)
+}
 
-	// Here you will define your flags and configuration settings.
+func runCacheClear(cmd *cobra.Command, args []string) {
+	cachePath := utils.GetCachePath()
+	
+	if err := os.Remove(cachePath); err != nil {
+		if os.IsNotExist(err) {
+			log.Info("No cache to clear")
+			return
+		}
+		log.Fatalf("Failed to clear cache: %v", err)
+	}
 
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// clearCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// clearCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
+	log.Info("✅ Cache cleared successfully")
 }
