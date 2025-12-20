@@ -73,8 +73,7 @@ func Run(targetURL string) (*PreflightResult, error) {
 			result.Errors = append(result.Errors, fmt.Sprintf("Reachability error: %v", err))
 		} else if !network.IsReachable(reach) {
 			result.Errors = append(result.Errors, network.GetStatusDescription(reach))
-			// Don't set CanProceed=false for reachability failures,
-			// as we may still want to collect WHOIS/RDAP data
+			// Reachability failures don't prevent data collection
 		}
 		mu.Unlock()
 	}()
@@ -159,7 +158,6 @@ func Run(targetURL string) (*PreflightResult, error) {
 	return result, nil
 }
 
-// appendUnique appends a value to a slice only if it's not already present
 func appendUnique(slice []string, value string) []string {
 	for _, v := range slice {
 		if v == value {

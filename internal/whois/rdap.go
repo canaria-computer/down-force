@@ -10,19 +10,25 @@ import (
 	"github.com/openrdap/rdap"
 )
 
-// DomainStatus represents the status of a domain
+// DomainStatus represents the status of a domain.
 type DomainStatus int
 
 const (
+	// StatusOK indicates the domain is active and operational.
 	StatusOK DomainStatus = iota
+	// StatusClientHold indicates the domain is on client hold.
 	StatusClientHold
+	// StatusServerHold indicates the domain is on server hold.
 	StatusServerHold
+	// StatusPendingDelete indicates the domain is pending deletion.
 	StatusPendingDelete
+	// StatusRedemptionPeriod indicates the domain is in redemption period.
 	StatusRedemptionPeriod
+	// StatusUnknown indicates an unknown domain status.
 	StatusUnknown
 )
 
-// String returns a human-readable status description
+// String returns a human-readable status description.
 func (s DomainStatus) String() string {
 	switch s {
 	case StatusOK:
@@ -40,7 +46,7 @@ func (s DomainStatus) String() string {
 	}
 }
 
-// ShouldAbort returns true if the domain status indicates the site is already down
+// ShouldAbort returns true if the domain status indicates the site is already down.
 func (s DomainStatus) ShouldAbort() bool {
 	switch s {
 	case StatusClientHold, StatusServerHold, StatusPendingDelete, StatusRedemptionPeriod:
@@ -50,7 +56,7 @@ func (s DomainStatus) ShouldAbort() bool {
 	}
 }
 
-// RDAPDomainResult represents the result of an RDAP domain lookup
+// RDAPDomainResult represents the result of an RDAP domain lookup.
 type RDAPDomainResult struct {
 	Domain      string     `json:"domain"`
 	Status      []string   `json:"status"`
@@ -63,7 +69,7 @@ type RDAPDomainResult struct {
 	Error       string     `json:"error,omitempty"`
 }
 
-// RDAPIPResult represents the result of an RDAP IP lookup
+// RDAPIPResult represents the result of an RDAP IP lookup.
 type RDAPIPResult struct {
 	IP          string   `json:"ip"`
 	Network     string   `json:"network,omitempty"`
@@ -73,7 +79,7 @@ type RDAPIPResult struct {
 	Error       string   `json:"error,omitempty"`
 }
 
-// LookupDomain performs RDAP lookup for a domain
+// LookupDomain performs RDAP lookup for a domain.
 func LookupDomain(domain string) (*RDAPDomainResult, error) {
 	result := &RDAPDomainResult{
 		Domain: domain,
@@ -123,7 +129,7 @@ func LookupDomain(domain string) (*RDAPDomainResult, error) {
 	return result, nil
 }
 
-// LookupIP performs RDAP lookup for an IP address
+// LookupIP performs RDAP lookup for an IP address.
 func LookupIP(ip string) (*RDAPIPResult, error) {
 	result := &RDAPIPResult{
 		IP: ip,
@@ -150,7 +156,7 @@ func LookupIP(ip string) (*RDAPIPResult, error) {
 	return result, nil
 }
 
-// CheckDomainStatus analyzes the domain status and returns the overall status
+// CheckDomainStatus analyzes the domain status and returns the overall status.
 func CheckDomainStatus(result *RDAPDomainResult) DomainStatus {
 	for _, status := range result.Status {
 		statusLower := strings.ToLower(status)

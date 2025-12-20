@@ -18,8 +18,20 @@ import (
 )
 
 const (
+	// CacheValidityDuration defines how long cached access info is valid.
 	CacheValidityDuration = 6 * time.Hour
-	CacheFileName         = "access_info_cache.json"
+	// CacheFileName is the name of the cache file.
+	CacheFileName = "access_info_cache.json"
+	// maxConcurrentProviders limits parallel API requests.
+	maxConcurrentProviders = 3
+	// providerTimeout is the timeout for individual provider requests.
+	providerTimeout = 10 * time.Second
+	// clientTimeout is the HTTP client timeout.
+	clientTimeout = 5 * time.Second
+	// filePermissions defines the permission bits for created files.
+	filePermissions = 0644
+	// dirPermissions defines the permission bits for created directories.
+	dirPermissions = 0755
 )
 
 // AccessInfo is the final, user-facing structure for access information.
@@ -60,6 +72,7 @@ type AccessInfoResult struct {
 	GeoInfo *GeoIPInfo
 }
 
+// InconsistentIPError indicates that different providers returned different IPs.
 type InconsistentIPError struct {
 	Message string
 	Results map[string]string
@@ -156,7 +169,7 @@ func loadCache() (*CachedAccessInfo, bool) {
 
 func saveCache(info *AccessInfo) error {
 	dir := getCacheDir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	if err := os.MkdirAll(dir, dirPermissions); err != nil {
 		return err
 	}
 
@@ -173,7 +186,7 @@ func saveCache(info *AccessInfo) error {
 		return err
 	}
 
-	return os.WriteFile(getCachePath(), data, 0644)
+	return os.WriteFile(getCachePath(), data, filePermissions)
 }
 
 func fetchAccessInfo() (*AccessInfoResult, error) {
@@ -224,9 +237,9 @@ func fetchIPFromMultipleSources(isIPv6 bool) (map[string]string, error) {
 	copy(providers, IPProviders)
 	sort.Slice(providers, func(i, j int) bool { return providers[i].Priority < providers[j].Priority })
 
-	maxConcurrent := min(3, len(providers))
+	maxConcurrent := min(maxConcurrentProviders, len(providers))
 	results := make(chan result, maxConcurrent)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), providerTimeout)
 	defer cancel()
 
 	var wg sync.WaitGroup
@@ -283,7 +296,7 @@ func fetchIP(ctx context.Context, url string, needsCurlUA bool, parse func([]byt
 		req.Header.Set("User-Agent", "curl/7.88.1")
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: clientTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -305,7 +318,7 @@ func fetchGeoIPFromMultipleSources(ip string) (*GeoIPInfo, error) {
 	}
 
 	provider := GeoIPProviders[0] // Using the first one based on priority
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), providerTimeout)
 	defer cancel()
 
 	url := fmt.Sprintf(provider.URL, ip)
@@ -314,7 +327,7 @@ func fetchGeoIPFromMultipleSources(ip string) (*GeoIPInfo, error) {
 		return nil, err
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: clientTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err

@@ -1,8 +1,8 @@
 package utils
 
 import (
+	"context"
 	"fmt"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -11,72 +11,87 @@ import (
 	"github.com/charmbracelet/log"
 )
 
+const (
+	maxRetryAttempts     = 6
+	initialRetryDelay    = 1 * time.Second
+	maxRetryDelay        = 8 * time.Second
+	requestTimeout       = 20 * time.Second
+	dialTimeout          = 10 * time.Second
+	tlsHandshakeTimeout  = 20 * time.Second
+	responseHeaderTimeout = 20 * time.Second
+)
+
+// CheckReachability verifies if the target URL is accessible with retry logic.
 func CheckReachability(targetURL string, userAgent string) error {
 	log.Info("Checking reachability...", "url", targetURL)
 
-	_, err := url.Parse(targetURL)
-	if err != nil {
+	if _, err := url.Parse(targetURL); err != nil {
 		return fmt.Errorf("invalid URL: %w", err)
 	}
 
-	transport := &http.Transport{
-		DialContext: (&net.Dialer{
-			Timeout: 10 * time.Second,
-		}).DialContext,
-		TLSHandshakeTimeout:   20 * time.Second,
-		ResponseHeaderTimeout: 20 * time.Second,
-		ExpectContinueTimeout: 2 * time.Second,
-		DisableKeepAlives:     true,
-	}
-
-	client := &http.Client{
-		Timeout:   20 * time.Second,
-		Transport: transport,
-	}
-
-	const maxAttempts = 6
-	const baseBackoff = 1.0 // seconds
-	const capBackoff = 8.0  // seconds
+	client := newHTTPClient()
 
 	var lastErr error
-
-	for i := 1; i <= maxAttempts; i++ {
-		// Attempt request
-		req, err := http.NewRequest("GET", targetURL, nil)
-		if err != nil {
-			return fmt.Errorf("failed to create request: %w", err)
-		}
-		// Use provided UA
-		req.Header.Set("User-Agent", userAgent)
-
-		resp, err := client.Do(req)
-		if err == nil {
-			resp.Body.Close()
+	for attempt := 1; attempt <= maxRetryAttempts; attempt++ {
+		if err := attemptRequest(client, targetURL, userAgent); err == nil {
 			log.Info("Reachability confirmed")
 			return nil
+		} else {
+			lastErr = err
+			log.Warn("Reachability check failed, retrying...", "attempt", attempt, "error", err)
 		}
 
-		lastErr = err
-		log.Warn("Reachability check failed, retrying...", "attempt", i, "error", err)
-
-		if i == maxAttempts {
-			break
+		if attempt < maxRetryAttempts {
+			backoff := calculateBackoff(attempt)
+			time.Sleep(backoff)
 		}
-
-		// Calculate backoff
-		// attempt i (1-based) wait: min(8s, 2^(i-1))
-		exponent := float64(i - 1)
-		backoffSeconds := math.Pow(2, exponent)
-		if backoffSeconds > capBackoff {
-			backoffSeconds = capBackoff
-		}
-		if backoffSeconds < baseBackoff {
-			backoffSeconds = baseBackoff
-		}
-
-		time.Sleep(time.Duration(backoffSeconds) * time.Second)
 	}
 
 	log.Error("Reachability check failed after max attempts", "error", lastErr)
 	return fmt.Errorf("reachability check failed: %w", lastErr)
+}
+
+// newHTTPClient creates a configured HTTP client for reachability checks.
+func newHTTPClient() *http.Client {
+	transport := &http.Transport{
+		DialContext: (&net.Dialer{
+			Timeout: dialTimeout,
+		}).DialContext,
+		TLSHandshakeTimeout:   tlsHandshakeTimeout,
+		ResponseHeaderTimeout: responseHeaderTimeout,
+		ExpectContinueTimeout: 2 * time.Second,
+		DisableKeepAlives:     true,
+	}
+
+	return &http.Client{
+		Timeout:   requestTimeout,
+		Transport: transport,
+	}
+}
+
+// attemptRequest performs a single HTTP GET request.
+func attemptRequest(client *http.Client, targetURL, userAgent string) error {
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, targetURL, nil)
+	if err != nil {
+		return fmt.Errorf("failed to create request: %w", err)
+	}
+	req.Header.Set("User-Agent", userAgent)
+
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+
+	return nil
+}
+
+// calculateBackoff calculates exponential backoff duration with cap.
+// Formula: min(maxRetryDelay, 2^(attempt-1) * initialRetryDelay)
+func calculateBackoff(attempt int) time.Duration {
+	// 2^(attempt-1) with bit shifting for efficiency
+	multiplier := 1 << (attempt - 1)
+	backoff := time.Duration(multiplier) * initialRetryDelay
+	
+	return min(backoff, maxRetryDelay)
 }

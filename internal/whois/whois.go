@@ -11,7 +11,7 @@ import (
 	whoisparser "github.com/likexian/whois-parser"
 )
 
-// WHOISResult represents the result of a WHOIS lookup
+// WHOISResult represents the result of a WHOIS lookup.
 type WHOISResult struct {
 	Domain      string   `json:"domain"`
 	RawText     string   `json:"raw_text"`
@@ -19,7 +19,7 @@ type WHOISResult struct {
 	Error       string   `json:"error,omitempty"`
 }
 
-// LookupWHOIS performs a WHOIS lookup for a domain using likexian/whois
+// LookupWHOIS performs a WHOIS lookup for a domain using likexian/whois.
 func LookupWHOIS(domain string) (*WHOISResult, error) {
 	result := &WHOISResult{
 		Domain: domain,
@@ -35,8 +35,7 @@ func LookupWHOIS(domain string) (*WHOISResult, error) {
 
 	// 2. Parse WHOIS to get structured data (optional check)
 	// We primarily want abuse emails, which we can extract from raw text or parsed data.
-	parsed, err := whoisparser.Parse(rawText)
-	if err == nil {
+	if parsed, err := whoisparser.Parse(rawText); err == nil {
 		// TODO: Extract abuse emails from parsed data
 		_ = parsed
 	}
@@ -54,7 +53,7 @@ var abuseLineRegex = regexp.MustCompile(`(?i)abuse.*?([a-zA-Z0-9._%+-]+@[a-zA-Z0
 // emailOnAbuseLineRegex is an alternative pattern for lines like "Abuse Contact Email: xxx@yyy.com"
 var emailOnAbuseLineRegex = regexp.MustCompile(`(?i)^[^@]*abuse[^@]*:\s*([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})`)
 
-// ExtractAbuseEmails extracts abuse-related email addresses from WHOIS text
+// ExtractAbuseEmails extracts abuse-related email addresses from WHOIS text.
 func ExtractAbuseEmails(whoisText string) []string {
 	seen := make(map[string]bool)
 	var emails []string

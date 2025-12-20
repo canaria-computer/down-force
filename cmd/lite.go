@@ -38,11 +38,20 @@ import (
 )
 
 const (
+	// Image dimensions and layout
 	fixedImageWidth   = 1920
 	headerTextMarginX = 10
+	headerTextMarginY = 10
 	charWidth         = 8
 	lineHeight        = 16
 	headerStartY      = 20
+
+	// Countdown and timing
+	defaultCountdownSeconds = 3
+
+	// File permissions
+	dirPermissions  = 0755
+	filePermissions = 0644
 )
 
 var (
@@ -91,7 +100,7 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 
 	reportID := generateReportID(cfg.ReportID)
-	if err := os.MkdirAll(reportID, 0755); err != nil {
+	if err := os.MkdirAll(reportID, dirPermissions); err != nil {
 		log.Fatalf("Failed to create report directory: %v", err)
 	}
 	log.Info("Report directory created", "path", reportID)
@@ -134,6 +143,7 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 	return nil
 }
 
+// generateReportID creates a unique report ID from config or timestamp.
 func generateReportID(configReportID string) string {
 	if configReportID != "" {
 		return configReportID
@@ -151,7 +161,7 @@ func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, re
 		log.Info("Processing User Agent", "name", ua.Name)
 
 		uaDir := filepath.Join(reportID, ua.Name)
-		if err := os.MkdirAll(uaDir, 0755); err != nil {
+		if err := os.MkdirAll(uaDir, dirPermissions); err != nil {
 			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
 			continue
 		}
@@ -202,7 +212,7 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 		return err
 	}
 
-	performCountdown(3)
+	performCountdown(defaultCountdownSeconds)
 
 	log.Info("Capturing screenshot...")
 	screenshotBytes, err := page.Screenshot(true, nil)
@@ -295,14 +305,16 @@ func promptUserForCapture() (bool, error) {
 	return confirm, nil
 }
 
+// performCountdown displays a countdown before taking action.
 func performCountdown(seconds int) {
 	fmt.Printf("Capturing in %d seconds...\n", seconds)
 	for i := seconds; i > 0; i-- {
 		fmt.Printf("%d...\n", i)
-		time.Sleep(1 * time.Second)
+		time.Sleep(time.Second)
 	}
 }
 
+// saveScreenshot saves the screenshot with header information to disk.
 func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir string, accessInfo *utils.AccessInfo) error {
 	screenshotImg, err := imaging.Decode(bytes.NewReader(data))
 	if err != nil {
@@ -326,6 +338,7 @@ func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir s
 	return nil
 }
 
+// addHeaderToImage adds access information header to the screenshot.
 func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, targetURL *string, userAgent string) (image.Image, error) {
 	bounds := baseImg.Bounds()
 	screenshotWidth := bounds.Dx()
@@ -347,6 +360,7 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, targetURL *st
 	return newImg, nil
 }
 
+// buildHeaderLines constructs the text lines for the screenshot header.
 func buildHeaderLines(info *utils.AccessInfo, targetURL *string, userAgent string) []string {
 	availableWidth := fixedImageWidth - (headerTextMarginX * 2)
 	maxCharsPerLine := availableWidth / charWidth
@@ -420,6 +434,7 @@ func buildHeaderLines(info *utils.AccessInfo, targetURL *string, userAgent strin
 	return lines
 }
 
+// drawHeaderText renders text lines onto the image.
 func drawHeaderText(img *image.RGBA, lines []string) {
 	face := inconsolata.Regular8x16
 	d := &font.Drawer{
@@ -437,6 +452,7 @@ func drawHeaderText(img *image.RGBA, lines []string) {
 	}
 }
 
+// wrapText splits text into multiple lines based on character limit.
 func wrapText(text string, maxCharsPerLine int) []string {
 	runes := []rune(text)
 	if len(runes) <= maxCharsPerLine {
@@ -456,6 +472,7 @@ func wrapText(text string, maxCharsPerLine int) []string {
 	return lines
 }
 
+// truncateString truncates a string to maxLen characters with ellipsis.
 func truncateString(s string, maxLen int) string {
 	runes := []rune(s)
 	if len(runes) <= maxLen {
@@ -467,6 +484,7 @@ func truncateString(s string, maxLen int) string {
 	return string(runes[:maxLen-3]) + "..."
 }
 
+// generateReport creates the final markdown report.
 func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string) {
 	log.Info("Generating report...")
 
@@ -487,6 +505,7 @@ func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *uti
 	}
 }
 
+// resolveTargetInfo resolves IP addresses and geo information for the target.
 func resolveTargetInfo(targetURL string) (string, string, *utils.GeoIPInfo) {
 	var ipv4s, ipv6s []string
 	primaryIP := "0.0.0.0"

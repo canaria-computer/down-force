@@ -13,7 +13,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// EvidenceConfig represents the structure of evidence.yaml
+const (
+	// FilePermissions defines the permission bits for created files.
+	FilePermissions = 0644
+	// DirPermissions defines the permission bits for created directories.
+	DirPermissions = 0755
+)
+
+// EvidenceConfig represents the structure of evidence.yaml.
 type EvidenceConfig struct {
 	Version    string            `yaml:"version" json:"version"`
 	ReportID   string            `yaml:"report_id,omitempty" json:"report_id,omitempty"`
@@ -87,7 +94,7 @@ func SaveConfig(path string, cfg *EvidenceConfig) error {
 	schemaLine := "# yaml-language-server: $schema=https://raw.githubusercontent.com/canaria-computer/down-force/main/schema/evidence.schema.json\n"
 	finalData := schemaLine + string(data)
 
-	if err := os.WriteFile(path, []byte(finalData), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(finalData), FilePermissions); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 

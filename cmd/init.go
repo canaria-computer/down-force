@@ -122,7 +122,7 @@ func runInit(cmd *cobra.Command, args []string) {
 	}
 
 	// Write to file
-	if err := os.WriteFile(filename, []byte(template), 0644); err != nil {
+	if err := os.WriteFile(filename, []byte(template), config.FilePermissions); err != nil {
 		log.Fatalf("Failed to write file: %v", err)
 	}
 
