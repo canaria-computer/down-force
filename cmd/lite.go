@@ -42,17 +42,17 @@ const (
 	// Image dimensions and layout
 	fixedImageWidth   = 1920
 	headerTextMarginX = 10
-	headerTextMarginY = 10
-	charWidth         = 8
-	lineHeight        = 16
-	headerStartY      = 20
+	// headerTextMarginY = 10
+	charWidth    = 8
+	lineHeight   = 16
+	headerStartY = 20
 
 	// Countdown and timing
 	defaultCountdownSeconds = 3
 
 	// File permissions
-	dirPermissions  = 0755
-	filePermissions = 0644
+	dirPermissions = 0755
+	// filePermissions = 0644
 )
 
 var (
