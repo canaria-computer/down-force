@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/config"
 	"github.com/canaria-computer/down-force/internal/report"
 	"github.com/canaria-computer/down-force/internal/utils"
@@ -189,7 +190,7 @@ func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, re
 	}
 
 	log.Info("Processing completed", "success", successCount, "failed", failureCount, "total", len(userAgents))
-	
+
 	if successCount == 0 {
 		log.Fatalf("All user agents failed to process")
 	}
@@ -267,7 +268,14 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 }
 
 func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Page, error) {
-	l := launcher.New().Headless(headless)
+	appCfg := appconfig.GetConfig()
+
+	effectiveHeadless := headless
+	if !headless {
+		effectiveHeadless = appCfg.Browser.Headless
+	}
+
+	l := launcher.New().Headless(effectiveHeadless)
 	if browserPath != "" {
 		l.Bin(browserPath)
 	}
@@ -292,6 +300,8 @@ func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Pa
 }
 
 func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfig) error {
+	appCfg := appconfig.GetConfig()
+
 	if err := page.Navigate(targetURL); err != nil {
 		return fmt.Errorf("failed to navigate to URL: %w", err)
 	}
@@ -314,11 +324,12 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 	}
 
 	log.Info("Waiting for page load...")
+	page = page.Timeout(time.Duration(appCfg.Browser.PageLoadTimeout) * time.Second)
 	if err := page.WaitLoad(); err != nil {
 		return fmt.Errorf("failed to wait for page load: %w", err)
 	}
-	
-	if err := page.WaitIdle(time.Minute); err != nil {
+
+	if err := page.Timeout(time.Duration(appCfg.Browser.IdleTimeout) * time.Second).WaitIdle(time.Duration(appCfg.Browser.IdleTimeout) * time.Second); err != nil {
 		return fmt.Errorf("failed to wait for page idle: %w", err)
 	}
 
