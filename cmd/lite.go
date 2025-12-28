@@ -268,14 +268,9 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 }
 
 func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Page, error) {
-	appCfg := appconfig.GetConfig()
 
-	effectiveHeadless := headless
-	if !headless {
-		effectiveHeadless = appCfg.Browser.Headless
-	}
 
-	l := launcher.New().Headless(effectiveHeadless)
+	l := launcher.New().Headless(headless)
 	if browserPath != "" {
 		l.Bin(browserPath)
 	}
