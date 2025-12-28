@@ -131,7 +131,7 @@ func runInit(cmd *cobra.Command, args []string) {
 	log.Info("📋 Next steps:")
 	log.Infof("   1. Edit %s with your target information", filename)
 	log.Infof("   2. Validate: down-force validate %s", filename)
-	log.Infof("   3. Run: down-force lite -c %s", filename)
+	log.Infof("   3. Run: `down-force lite -c %s` or `down-force lite run`", filename)
 }
 
 func runInteractiveForm() (config.TemplateOptions, error) {
