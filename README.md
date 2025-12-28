@@ -367,6 +367,13 @@ down-force complete <config-file>
 down-force complete <config-file> --dry-run
 ```
 
+### 4.5 プリセットデバイス確認コマンド
+
+```bash
+down-force devices
+down-force devices -name <name>
+```
+
 ## 5. 処理フロー
 
 ### 5.1 メイン処理フロー（改訂版）
