@@ -30,6 +30,7 @@ type ReportData struct {
 	AccessISP            string
 	AccessTimestamp      string
 	UACount              int
+	SingleUA             string
 	PhishingIPv4         string
 	PhishingIPv6         string
 	HostingASN           string
@@ -66,6 +67,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 		AccessISP:            accessInfo.ISP,
 		AccessTimestamp:      accessTimestamp,
 		UACount:              len(cfg.UserAgents),
+		SingleUA:             "",
 		PhishingIPv4:         targetIPv4,
 		PhishingIPv6:         targetIPv6,
 		RedirectChainDetails: "", // Empty so it shows nothing (User requested to keep header but "don't display None")
@@ -74,6 +76,10 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 		HTMLCount:            0,
 		AbuseContactsList:    "", // Empty, section will be hidden
 		Notes:                cfg.Notes,
+	}
+
+	if data.UACount == 1 {
+		data.SingleUA = cfg.UserAgents[0].UserAgentString
 	}
 
 	if targetGeo != nil {

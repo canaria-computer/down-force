@@ -26,7 +26,7 @@ Could you please review this case and take appropriate action?
 {{end}}- **Location:** {{.AccessLocation}}
 - **ASN / ISP:** {{.AccessASN}} / {{.AccessISP}}
 - **Timestamp:** {{.AccessTimestamp}}
-- **User Agents Tested:** {{.UACount}} different browsers
+- **User Agents Tested:** {{if eq .UACount 1}}{{.SingleUA}}{{else}}{{.UACount}} different browsers{{end}}
 
 ## Phishing Site Infrastructure
 
@@ -39,9 +39,10 @@ Could you please review this case and take appropriate action?
 - **ISP:** {{.HostingISP}}
 - **Country:** {{.HostingCountry}}
 
-## Redirect Chain
+{{if .RedirectChainDetails}}## Redirect Chain
 
 {{.RedirectChainDetails}}
+{{end}}
 
 ## Evidence
 
