@@ -637,7 +637,7 @@ func saveCache(result *AccessInfoResult) error {
         return err
     }
 
-    return os.WriteFile(getCachePath(), data, 0644)
+    return os.WriteFile(getCachePath(), data, 0600)
 }
 
 func formatLocation(geo *GeoIPInfo) string {

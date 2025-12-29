@@ -15,9 +15,9 @@ import (
 
 const (
 	// FilePermissions defines the permission bits for created files.
-	FilePermissions = 0644
+	FilePermissions = 0600
 	// DirPermissions defines the permission bits for created directories.
-	DirPermissions = 0755
+	DirPermissions = 0700
 )
 
 // EvidenceConfig represents the structure of evidence.yaml.

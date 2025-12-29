@@ -40,11 +40,11 @@ func runConfigInit(cmd *cobra.Command, args []string) error {
 	}
 
 	configDir := filepath.Dir(configPath)
-	if err := os.MkdirAll(configDir, 0755); err != nil {
+	if err := os.MkdirAll(configDir, 0700); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
 
-	if err := os.WriteFile(configPath, []byte(appconfig.ConfigTemplate), 0644); err != nil {
+	if err := os.WriteFile(configPath, []byte(appconfig.ConfigTemplate), 0600); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 

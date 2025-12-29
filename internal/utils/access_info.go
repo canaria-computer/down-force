@@ -29,9 +29,9 @@ const (
 	// clientTimeout is the HTTP client timeout.
 	clientTimeout = 5 * time.Second
 	// filePermissions defines the permission bits for created files.
-	filePermissions = 0644
+	filePermissions = 0600
 	// dirPermissions defines the permission bits for created directories.
-	dirPermissions = 0755
+	dirPermissions = 0700
 )
 
 // AccessInfo is the final, user-facing structure for access information.

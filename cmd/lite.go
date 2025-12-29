@@ -54,7 +54,7 @@ const (
 
 	// File permissions
 	dirPermissions = 0755
-	// filePermissions = 0644
+	// filePermissions = 0600
 )
 
 var (
