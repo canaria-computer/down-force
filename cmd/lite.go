@@ -7,7 +7,9 @@ package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
@@ -60,6 +62,8 @@ var (
 	configPath      string
 	browserPath     string
 	noComplete      bool
+	idleTimeout     int
+	overallTimeout  int
 )
 
 var liteCmd = &cobra.Command{
@@ -207,7 +211,7 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 		}
 	}()
 
-	if err := navigateAndSetup(page, targetURL, ua); err != nil {
+	if err := navigateAndSetup(page, targetURL, ua, true); err != nil {
 		return err
 	}
 
@@ -255,7 +259,7 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 		}
 	}()
 
-	if err := navigateAndSetup(page, targetURL, ua); err != nil {
+	if err := navigateAndSetup(page, targetURL, ua, false); err != nil {
 		return err
 	}
 
@@ -268,7 +272,6 @@ func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir stri
 }
 
 func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Page, error) {
-
 
 	l := launcher.New().Headless(headless)
 	if browserPath != "" {
@@ -294,7 +297,7 @@ func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Pa
 	return browser, page, nil
 }
 
-func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfig) error {
+func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfig, isInteractive bool) error {
 	appCfg := appconfig.GetConfig()
 
 	if err := page.Navigate(targetURL); err != nil {
@@ -319,13 +322,51 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 	}
 
 	log.Info("Waiting for page load...")
-	page = page.Timeout(time.Duration(appCfg.Browser.PageLoadTimeout) * time.Second)
+
+	// Determine timeouts
+	idleDuration := time.Duration(appCfg.Browser.IdleTimeout) * time.Second
+	if idleTimeout > 0 {
+		idleDuration = time.Duration(idleTimeout) * time.Second
+	}
+
+	totalTimeout := time.Duration(appCfg.Browser.PageLoadTimeout) * time.Second
+	if overallTimeout > 0 {
+		totalTimeout = time.Duration(overallTimeout) * time.Second
+	}
+
+	page = page.Timeout(totalTimeout)
 	if err := page.WaitLoad(); err != nil {
 		return fmt.Errorf("failed to wait for page load: %w", err)
 	}
 
-	if err := page.Timeout(time.Duration(appCfg.Browser.IdleTimeout) * time.Second).WaitIdle(time.Duration(appCfg.Browser.IdleTimeout) * time.Second); err != nil {
-		return fmt.Errorf("failed to wait for page idle: %w", err)
+	if !isInteractive {
+		log.Infof("Waiting for network idle (idle: %s, timeout: %s)...", idleDuration, totalTimeout)
+
+		ctx, cancel := context.WithTimeout(context.Background(), totalTimeout)
+		defer cancel()
+
+		timeoutPage := page.Context(ctx)
+		restore := page.EnableDomain(&proto.NetworkEnable{})
+		defer restore()
+
+		wait := timeoutPage.WaitRequestIdle(
+			idleDuration,
+			[]string{".*"},
+			nil,
+			[]proto.NetworkResourceType{
+				proto.NetworkResourceTypeWebSocket,
+				proto.NetworkResourceTypeEventSource,
+			},
+		)
+		wait()
+
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				log.Warn("Page did not resolve all network requests within timeout. Proceeding with capture...", "timeout", totalTimeout)
+			} else {
+				log.Warn("Error waiting for idle (proceeding)", "error", err)
+			}
+		}
 	}
 
 	return nil
@@ -617,4 +658,6 @@ func init() {
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
 	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
+	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", 0, "Idle timeout in seconds (overrides config)")
+	liteCmd.Flags().IntVar(&overallTimeout, "timeout", 0, "Overall page load timeout in seconds (overrides config)")
 }
