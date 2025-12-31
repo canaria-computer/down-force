@@ -633,30 +633,34 @@ func isPublicIP(addr netip.Addr) bool {
 }
 
 // lookupAddresses performs DNS resolution including HTTPS/SVCB record support.
+// It tries both A/AAAA and HTTPS records, deduplicates results, and returns all public addresses.
 func lookupAddresses(ctx context.Context, host string) ([]netip.Addr, error) {
 	var addrs []netip.Addr
 
-	// Try standard A/AAAA lookup first
+	// Try standard A/AAAA lookup
 	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
 	if err == nil && len(ips) > 0 {
 		for _, ip := range ips {
-			if addr, err := netip.ParseAddr(ip.String()); err == nil {
-				addrs = append(addrs, addr)
+			if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+				if !slices.Contains(addrs, addr) {
+					addrs = append(addrs, addr)
+				}
 			}
 		}
-		return addrs, nil
+	} else if err != nil {
+		log.Debug("Failed to lookup A/AAAA records", "host", host, "error", err)
 	}
 
-	// Fallback: try HTTPS/SVCB records for better endpoint resolution
+	// Always try HTTPS/SVCB records for additional endpoints
 	if err := lookupHTTPSRecord(ctx, host, &addrs); err != nil {
 		log.Debug("Failed to lookup HTTPS record", "host", host, "error", err)
 	}
 
-	if len(addrs) > 0 {
-		return addrs, nil
+	if len(addrs) == 0 {
+		return nil, fmt.Errorf("no public addresses found for %s", host)
 	}
 
-	return nil, fmt.Errorf("no addresses found for %s", host)
+	return addrs, nil
 }
 
 // lookupHTTPSRecord attempts to resolve HTTPS (type 65) and SVCB (type 64) records.
@@ -729,7 +733,7 @@ func resolveTargetInfo(targetURL string) (string, string, *utils.GeoIPInfo) {
 
 	for _, addr := range addrs {
 		if !isPublicIP(addr) {
-			log.Debug("Skipping private/reserved IP", "ip", addr.String())
+			log.Debug("Skipping non-public IP", "ip", addr.String())
 			continue
 		}
 
