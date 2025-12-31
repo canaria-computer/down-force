@@ -15,9 +15,11 @@ import (
 	"image/color"
 	"image/draw"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -33,6 +35,7 @@ import (
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/go-rod/stealth"
+	"github.com/miekg/dns"
 	"github.com/spf13/cobra"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/inconsolata"
@@ -609,46 +612,155 @@ func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *uti
 	}
 }
 
-// resolveTargetInfo resolves IP addresses and geo information for the target.
-func resolveTargetInfo(targetURL string) (string, string, *utils.GeoIPInfo) {
-	var ipv4s, ipv6s []string
-	primaryIP := "0.0.0.0"
+// isPublicIP checks if the IP address is a public unicast address.
+func isPublicIP(addr netip.Addr) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	// Reject loopback, link-local, multicast, private ranges
+	if addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsPrivate() {
+		return false
+	}
+	// IPv4: check for reserved ranges
+	if addr.Is4() {
+		return addr.IsUnspecified() == false
+	}
+	// IPv6: check for global unicast
+	if addr.Is6() {
+		return addr.IsGlobalUnicast()
+	}
+	return false
+}
 
-	u, err := url.Parse(targetURL)
-	if err == nil {
-		host := u.Hostname()
-		ips, err := net.LookupIP(host)
-		if err == nil {
-			for _, ip := range ips {
-				if ip4 := ip.To4(); ip4 != nil {
-					ipv4s = append(ipv4s, ip4.String())
-					if primaryIP == "0.0.0.0" {
-						primaryIP = ip4.String()
+// lookupAddresses performs DNS resolution including HTTPS/SVCB record support.
+func lookupAddresses(ctx context.Context, host string) ([]netip.Addr, error) {
+	var addrs []netip.Addr
+
+	// Try standard A/AAAA lookup first
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	if err == nil && len(ips) > 0 {
+		for _, ip := range ips {
+			if addr, err := netip.ParseAddr(ip.String()); err == nil {
+				addrs = append(addrs, addr)
+			}
+		}
+		return addrs, nil
+	}
+
+	// Fallback: try HTTPS/SVCB records for better endpoint resolution
+	if err := lookupHTTPSRecord(ctx, host, &addrs); err != nil {
+		log.Debug("Failed to lookup HTTPS record", "host", host, "error", err)
+	}
+
+	if len(addrs) > 0 {
+		return addrs, nil
+	}
+
+	return nil, fmt.Errorf("no addresses found for %s", host)
+}
+
+// lookupHTTPSRecord attempts to resolve HTTPS (type 65) and SVCB (type 64) records.
+func lookupHTTPSRecord(ctx context.Context, host string, addrs *[]netip.Addr) error {
+	c := &dns.Client{}
+	m := &dns.Msg{}
+	m.SetQuestion(dns.Fqdn(host), dns.TypeHTTPS)
+
+	// Use system resolver
+	r, _, err := c.ExchangeContext(ctx, m, net.JoinHostPort("8.8.8.8", "53"))
+	if err != nil {
+		return err
+	}
+
+	for _, ans := range r.Answer {
+		if https, ok := ans.(*dns.HTTPS); ok {
+			for _, sv := range https.Value {
+				if ips, ok := sv.(*dns.SVCBIPv4Hint); ok {
+					for _, ip := range ips.Hint {
+						if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+							if !slices.Contains(*addrs, addr) {
+								*addrs = append(*addrs, addr)
+							}
+						}
 					}
-				} else {
-					ipv6s = append(ipv6s, ip.String())
+				}
+				if ips, ok := sv.(*dns.SVCBIPv6Hint); ok {
+					for _, ip := range ips.Hint {
+						if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+							if !slices.Contains(*addrs, addr) {
+								*addrs = append(*addrs, addr)
+							}
+						}
+					}
 				}
 			}
+		}
+	}
 
-			if primaryIP == "0.0.0.0" && len(ipv6s) > 0 {
-				primaryIP = ipv6s[0]
-			}
+	return nil
+}
+
+// resolveTargetInfo resolves IP addresses and geo information for the target.
+func resolveTargetInfo(targetURL string) (string, string, *utils.GeoIPInfo) {
+	u, err := url.Parse(targetURL)
+	if err != nil {
+		log.Warn("Failed to parse target URL", "url", targetURL, "error", err)
+		return "", "", nil
+	}
+
+	host := u.Hostname()
+	if host == "" {
+		log.Warn("No hostname in target URL", "url", targetURL)
+		return "", "", nil
+	}
+
+	// Create context with timeout for DNS resolution
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Perform DNS resolution with public IP filtering
+	addrs, err := lookupAddresses(ctx, host)
+	if err != nil {
+		log.Warn("Failed to resolve target addresses", "host", host, "error", err)
+		return "", "", nil
+	}
+
+	var ipv4Strs, ipv6Strs []string
+	var primaryIP netip.Addr
+
+	for _, addr := range addrs {
+		if !isPublicIP(addr) {
+			log.Debug("Skipping private/reserved IP", "ip", addr.String())
+			continue
+		}
+
+		if addr.Is4() && len(ipv4Strs) == 0 {
+			primaryIP = addr
+		}
+		if addr.Is4() {
+			ipv4Strs = append(ipv4Strs, addr.String())
 		} else {
-			log.Warn("Failed to resolve target IP", "host", host, "error", err)
+			ipv6Strs = append(ipv6Strs, addr.String())
+		}
+	}
+
+	// Set primary IP if IPv4 not found but IPv6 exists
+	if !primaryIP.IsValid() && len(ipv6Strs) > 0 {
+		if addr, err := netip.ParseAddr(ipv6Strs[0]); err == nil {
+			primaryIP = addr
 		}
 	}
 
 	var targetGeo *utils.GeoIPInfo
-	if primaryIP != "0.0.0.0" {
-		info, err := utils.GetGeoIPInfo(primaryIP)
+	if primaryIP.IsValid() {
+		info, err := utils.GetGeoIPInfo(primaryIP.String())
 		if err != nil {
-			log.Warn("Failed to get target GeoIP info", "ip", primaryIP, "error", err)
+			log.Warn("Failed to get target GeoIP info", "ip", primaryIP.String(), "error", err)
 		} else {
 			targetGeo = info
 		}
 	}
 
-	return strings.Join(ipv4s, ", "), strings.Join(ipv6s, ", "), targetGeo
+	return strings.Join(ipv4Strs, ", "), strings.Join(ipv6Strs, ", "), targetGeo
 }
 
 func init() {
