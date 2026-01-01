@@ -3,121 +3,155 @@ Copyright © 2025 canaria-computer
 */
 package config
 
-// UserAgentProfile represents a browser profile for testing
+// UserAgentProfile represents a preset device profile for evidence collection
 type UserAgentProfile struct {
-	Name            string
-	UserAgentString string
-	Screen          *ScreenConfig
-	Mobile          bool
-	TouchSupport    bool
-	// DefaultEnabled indicates if this UA should be selected by default (opt-out)
-	// If false, user needs to explicitly select it (opt-in)
+	Name           string
+	Mobile         bool
 	DefaultEnabled bool
 }
 
-// BuiltinUserAgents contains pre-defined user agent profiles
-// These can be referenced by name in evidence.yaml without specifying the full UA string
+// BuiltinUserAgents contains references to preset device profiles from customdevices package
+// These map preset device names directly to their configurations
 var BuiltinUserAgents = map[string]UserAgentProfile{
-	// Desktop Browsers
-	"Desktop_Chrome": {
-		Name:            "Desktop_Chrome",
-		UserAgentString: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-		Screen: &ScreenConfig{
-			Horizontal: ScreenSizeConfig{Width: 1920, Height: 1080},
-			Vertical:   ScreenSizeConfig{Width: 1080, Height: 1920}, // Assuming pivot
-		},
-		Mobile:         false,
-		DefaultEnabled: true, // opt-out
-	},
-	"Desktop_Firefox": {
-		Name:            "Desktop_Firefox",
-		UserAgentString: "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0",
-		Screen: &ScreenConfig{
-			Horizontal: ScreenSizeConfig{Width: 1920, Height: 1080},
-			Vertical:   ScreenSizeConfig{Width: 1080, Height: 1920},
-		},
-		Mobile:         false,
+	// Preset devices - use 'down-force devices' to view all available devices
+	// All actual device configurations are defined in internal/customdevices/devices.go
+
+	// iPhone devices
+	"iPhone 14": {
+		Name:           "iPhone 14",
+		Mobile:         true,
 		DefaultEnabled: false, // opt-in
 	},
-	"Desktop_Safari": {
-		Name:            "Desktop_Safari",
-		UserAgentString: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_7_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Safari/605.1.15",
-		Screen: &ScreenConfig{
-			Horizontal: ScreenSizeConfig{Width: 1920, Height: 1080},
-			Vertical:   ScreenSizeConfig{Width: 1080, Height: 1920},
-		},
-		Mobile:         false,
-		DefaultEnabled: false, // opt-in
+	"iPhone 14 Plus": {
+		Name:           "iPhone 14 Plus",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 14 Pro": {
+		Name:           "iPhone 14 Pro",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 14 Pro Max": {
+		Name:           "iPhone 14 Pro Max",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 13 Pro Max": {
+		Name:           "iPhone 13 Pro Max",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 13 Pro": {
+		Name:           "iPhone 13 Pro",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 13": {
+		Name:           "iPhone 13",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 13 mini": {
+		Name:           "iPhone 13 mini",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 12 Pro Max": {
+		Name:           "iPhone 12 Pro Max",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 12 Pro": {
+		Name:           "iPhone 12 Pro",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 12": {
+		Name:           "iPhone 12",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 12 mini": {
+		Name:           "iPhone 12 mini",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 11": {
+		Name:           "iPhone 11",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 11 Pro": {
+		Name:           "iPhone 11 Pro",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone 11 Pro Max": {
+		Name:           "iPhone 11 Pro Max",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone Xs": {
+		Name:           "iPhone Xs",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone Xs Max": {
+		Name:           "iPhone Xs Max",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone XR": {
+		Name:           "iPhone XR",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"iPhone X": {
+		Name:           "iPhone X",
+		Mobile:         true,
+		DefaultEnabled: false,
 	},
 
-	// Mobile Browsers
-	"Mobile_Chrome": {
-		Name:            "Mobile_Chrome",
-		UserAgentString: "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.6778.135 Mobile Safari/537.36",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 412, Height: 915},
-			Horizontal: ScreenSizeConfig{Width: 915, Height: 412},
-		},
+	// iPad devices
+	"iPad 10.2\" (2019)": {
+		Name:           "iPad 10.2\" (2019)",
 		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: true, // opt-out
-	},
-	"Mobile_Safari": {
-		Name:            "Mobile_Safari",
-		UserAgentString: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.2 Mobile/15E148 Safari/604.1",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 390, Height: 844},
-			Horizontal: ScreenSizeConfig{Width: 844, Height: 390},
-		},
-		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: true, // opt-out
-	},
-	"Mobile_Firefox": {
-		Name:            "Mobile_Firefox",
-		UserAgentString: "Mozilla/5.0 (Android 14; Mobile; rv:133.0) Gecko/133.0 Firefox/133.0",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 412, Height: 915},
-			Horizontal: ScreenSizeConfig{Width: 915, Height: 412},
-		},
-		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: false, // opt-in
-	},
-	"Samsung_Internet": {
-		Name:            "Samsung_Internet",
-		UserAgentString: "Mozilla/5.0 (Linux; Android 14; SAMSUNG SM-S928B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/27.0 Chrome/125.0.0.0 Mobile Safari/537.36",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 412, Height: 915},
-			Horizontal: ScreenSizeConfig{Width: 915, Height: 412},
-		},
-		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: true, // opt-out
+		DefaultEnabled: false,
 	},
 
-	// WebView Browsers
-	"Android_Webview_Google": {
-		Name:            "Android_Webview_Google",
-		UserAgentString: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 412, Height: 915},
-			Horizontal: ScreenSizeConfig{Width: 915, Height: 412},
-		},
+	// Samsung devices
+	"Samsung Galaxy S22 Ultra": {
+		Name:           "Samsung Galaxy S22 Ultra",
 		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: true, // opt-out
+		DefaultEnabled: false,
 	},
-	"Android_Webview_LINE": {
-		Name:            "Android_Webview_LINE",
-		UserAgentString: "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/131.0.6778.135 Mobile Safari/537.36 Line/14.21.0",
-		Screen: &ScreenConfig{
-			Vertical:   ScreenSizeConfig{Width: 412, Height: 915},
-			Horizontal: ScreenSizeConfig{Width: 915, Height: 412},
-		},
+	"Samsung Galaxy S22+": {
+		Name:           "Samsung Galaxy S22+",
 		Mobile:         true,
-		TouchSupport:   true,
-		DefaultEnabled: false, // opt-in (special use case)
+		DefaultEnabled: false,
+	},
+	"Samsung Galaxy S22": {
+		Name:           "Samsung Galaxy S22",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+	"Samsung Galaxy S8": {
+		Name:           "Samsung Galaxy S8",
+		Mobile:         true,
+		DefaultEnabled: false,
+	},
+
+	// Google Pixel devices
+	"Google Pixel 7 Pro": {
+		Name:           "Google Pixel 7 Pro",
+		Mobile:         true,
+		DefaultEnabled: true, // opt-out: new default device
+	},
+	"Google Pixel 7": {
+		Name:           "Google Pixel 7",
+		Mobile:         true,
+		DefaultEnabled: false,
 	},
 }
 
