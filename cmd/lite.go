@@ -320,12 +320,12 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 
 	// Determine timeouts
 	idleDuration := time.Duration(appCfg.Browser.IdleTimeout) * time.Second
-	if idleTimeout > 0 {
+	if idleTimeout >= 0 {
 		idleDuration = time.Duration(idleTimeout) * time.Second
 	}
 
 	totalTimeout := time.Duration(appCfg.Browser.PageLoadTimeout) * time.Second
-	if overallTimeout > 0 {
+	if overallTimeout >= 0 {
 		totalTimeout = time.Duration(overallTimeout) * time.Second
 	}
 
@@ -766,6 +766,6 @@ func init() {
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
 	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
-	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", 0, "Idle timeout in seconds (overrides config)")
-	liteCmd.Flags().IntVar(&overallTimeout, "timeout", 0, "Overall page load timeout in seconds (overrides config)")
+	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", -1, "Idle timeout in seconds (overrides config)")
+	liteCmd.Flags().IntVar(&overallTimeout, "timeout", -1, "Overall page load timeout in seconds (overrides config)")
 }
