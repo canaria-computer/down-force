@@ -15,10 +15,10 @@ var (
 	emailReportDir string
 
 	// Flags for draft subcommand
-	emailDraftUpload      bool
-	emailDraftExport      bool
-	emailDraftPreview     bool
-	emailDraftPlainText   bool
+	emailDraftUpload    bool
+	emailDraftExport    bool
+	emailDraftPreview   bool
+	emailDraftPlainText bool
 
 	// Flags for send-with-confirm subcommand
 	emailSendNoMessageID bool
@@ -80,7 +80,7 @@ Output modes:
 
 If no mode is specified, --preview is used by default.
 
-The command automatically detects the latest report directory (report-YYYYMMDD-HHMMSS)
+The command automatically detects the latest report directory (report-*)
 in the current working directory. Use --report to specify a different report.
 
 Examples:
@@ -101,8 +101,7 @@ Examples:
   down-force email draft --preview --report report-20240101-120000
 
 Configuration:
-  IMAP/SMTP credentials should be configured via environment variables or config file.
-  See 'down-force config email' for email configuration setup.`,
+  IMAP/SMTP credentials should be configured via environment variables or config file.`,
 	Run: runEmailDraft,
 }
 
@@ -134,7 +133,6 @@ Examples:
 
 Configuration:
   SMTP server settings must be configured before sending.
-  Use 'down-force config email' to set up SMTP credentials.
 
 Security:
   - Passwords are never logged or displayed
