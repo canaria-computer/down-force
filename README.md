@@ -13,8 +13,6 @@
 ```yaml
 # evidence.yaml
 version: "1.0"
-report_id: "151726"  # オプショナル: 既存のケースIDがある場合
-
 target:
   url: "https://phishing.example.com"
   brand: "Example Bank"
@@ -26,13 +24,31 @@ user_agents:
     # user_agent_stringが省略された場合、組み込みのものを使用
     # 初回実行時に実際に使用したUA文字列が自動追加される
 
+  - name: "iPhone 14"
+    # プリセットデバイス名（完全一致）を指定すると、該当デバイスの全設定を自動適用
+    # user_agent_string, screen, accept_language, capabilities が自動補完される
+
   - name: "Mobile_Safari"
     user_agent_string: "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15"
+    accept_language: "ja-JP,ja;q=0.9"
+    capabilities:
+      - touch
+      - mobile
+    screen:
+      device_pixel_ratio: 3.0
+      vertical:
+        width: 390
+        height: 844
+      horizontal:
+        width: 844
+        height: 390
 
   - name: "Custom_Browser"
     user_agent_string: "CustomBot/1.0"
-    viewport_width: 1280
-    viewport_height: 720
+    screen:
+      vertical:
+        width: 1280
+        height: 720
 
 notes: |
   Additional information about this phishing case.
@@ -40,9 +56,11 @@ notes: |
 
 **設計原則:**
 1. `user_agents.name` はディレクトリ名として使用されるため、ファイルシステムで有効な文字のみ許可（アルファベット、数字、アンダースコア、ハイフン）
-2. `user_agent_string` が省略され、かつ `name` が組み込みUA名の場合、自動的に標準UAを使用
-3. 初回実行時に `user_agent_string` が自動追加され、べき等性を確保
-4. `user_agents` リストに含まれるUAのみを実行
+2. `user_agents.name` がプリセットデバイス名と完全一致する場合、対応するデバイスの全設定を自動適用
+3. `user_agent_string` が省略され、かつ `name` がプリセット名の場合、自動的に標準設定を使用
+4. `screen`, `accept_language`, `capabilities` が省略され、かつ `name` がプリセット名の場合、自動的に標準設定を適用
+5. 初回実行時に不足していた情報が自動追加され、べき等性を確保
+6. `user_agents` リストに含まれるUAのみを実行
 
 ### 2.2 アプリケーション設定 (~/.config/down-force/config.yaml)
 
@@ -50,24 +68,46 @@ notes: |
 
 ### 2.3 JSONスキーマ
 
-OK.
+`schema/evidence.schema.json` でdevices.Device型と互換性のあるスキーマを定義
 
-### 2.4 組み込みUser Agent定義
+### 2.4 組み込みUser Agent定義とデバイスプリセット
 
-✅ **実装済み**: `internal/config/useragent.go`
+`internal/customdevices/devices.go` にプリセットデバイスプロファイルが定義されています。
 
-組み込みUser Agentプロファイル:
-- Desktop: Chrome, Firefox, Safari
-- Mobile: Chrome, Safari, Firefox, Samsung Internet
-- WebView: Android Webview (Google), Android Webview (LINE)
+**プリセットデバイス一覧:**
 
-デフォルト選択 (opt-out):
-| Browser | Mobile | Desktop |
-| ------- | ------ | ------- |
-| Chrome  | ✅      | ✅       |
-| Safari  | ✅      | ⬜       |
-| Firefox | ⬜      | ⬜       |
-| Samsung | ✅      | N/A     |
+対応デバイスを確認するには以下のコマンドを使用します。
+```bash
+down-force devices                  # 全デバイス表示
+down-force devices --name iphone    # iPhone系デバイスを検索
+```
+
+**デバイス補完の例:**
+
+`evidence.yaml` で以下のように指定した場合:
+```yaml
+user_agents:
+  - name: "iPhone 14"
+```
+
+実行後、以下のように自動補完されます:
+```yaml
+user_agents:
+  - name: "iPhone 14"
+    user_agent_string: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/99.0.4844.47 Mobile/15E148 Safari/604.1"
+    accept_language: "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+    capabilities:
+      - touch
+      - mobile
+    screen:
+      device_pixel_ratio: 3.0
+      horizontal:
+        width: 844
+        height: 390
+      vertical:
+        width: 390
+        height: 844
+```
 
 ### 2.5 証拠データ構造
 
@@ -77,7 +117,7 @@ type Target struct {
     URL              string `json:"url"`
     Brand            string `json:"brand"`
     LegitimateURL    string `json:"legitimate_url"`
-    Legitimateodomain string `json:"legitimate_domain"`
+    LegitimateDomain string `json:"legitimate_domain"`
 }
 
 type NetworkEvidence struct {
@@ -128,6 +168,7 @@ type AbuseContact struct {
     Source      string `json:"source"` // "domain", "ip", "ipv6"
     Description string `json:"description,omitempty"`
 }
+
 type Evidence struct {
     Metadata      Metadata          `json:"metadata"`
     Target        Target            `json:"target"`
@@ -237,7 +278,6 @@ type Sample struct {
     Payload       string `json:"Payload"`
 }
 */
-
 ```
 
 ## 3. 出力ディレクトリ構造
@@ -308,8 +348,8 @@ down-force lite run
 | `--no-complete` |      | 設定ファイルの自動補完・保存を無効化     | `false`          |
 
 **補完と保存の動作:**
-デフォルトでは、`evidence.yaml` 内のUser Agent設定で `user_agent_string` が省略されている場合、組み込みのプロファイルから自動的に補完を行い、**設定ファイルを上書き保存**します。
-これにより、収集に使用された正確なUser Agent文字列が設定ファイル内に残り、将来的な再現性（Idempotency）が担保されます。
+デフォルトでは、`evidence.yaml` 内のUser Agent設定でデバイス情報が不足している場合、プリセットデバイスから自動的に補完を行い、**設定ファイルを上書き保存**します。
+これにより、収集に使用された正確な情報が設定ファイル内に残り、将来的な再現性（Idempotency）が担保されます。
 もし設定ファイルを変更したくない（読み取り専用で使用したい）場合は、`--no-complete` フラグを指定してください。
 
 **`lite run` コマンドの関係:**
@@ -370,9 +410,11 @@ down-force complete <config-file> --dry-run
 ### 4.5 プリセットデバイス確認コマンド
 
 ```bash
-down-force devices
-down-force devices -name <name>
+down-force devices                  # 全プリセットデバイス表示
+down-force devices --name iphone    # ファジー検索でiPhone系デバイス表示
 ```
+
+各デバイスの詳細情報（User-Agent、Accept-Language、Capabilities、Screen情報）が表示されます。
 
 ## 5. 処理フロー
 
@@ -382,7 +424,7 @@ down-force devices -name <name>
 1. 設定ファイル読み込み・JSONスキーマ検証
    ├─ プロキシ設定読み込み
    ├─ DNS検証設定読み込み
-   ├─ UA設定の補完処理（組み込みUA名の場合）
+   ├─ UA設定の補完処理（プリセットデバイス名の場合）
    ├─ evidence.yamlへのUA文字列追記（べき等性確保）
    ├─ アクセス情報の自動取得
    ├─ レポートディレクトリ作成（BASE32タイムスタンプ）
@@ -527,8 +569,6 @@ down-force email draft -plain-text-only # プレーンテキスト出力
 ```plaintext
 <predator+XYZ#1234567890%abcdefg@2pc.nexus>
 ```
-
-
 
 ## 11. 利用ライブラリ
 
