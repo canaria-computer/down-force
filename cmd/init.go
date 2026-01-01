@@ -178,7 +178,14 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 			defaultMark = " ⭐"
 		}
 
-		label := fmt.Sprintf("%s %s (%dx%d)%s", emoji, name, ua.ViewportWidth, ua.ViewportHeight, defaultMark)
+		width := ua.Screen.Horizontal.Width
+		height := ua.Screen.Horizontal.Height
+		if ua.Mobile {
+			width = ua.Screen.Vertical.Width
+			height = ua.Screen.Vertical.Height
+		}
+
+		label := fmt.Sprintf("%s %s (%dx%d)%s", emoji, name, width, height, defaultMark)
 		uaOptions[i] = huh.NewOption(label, name)
 	}
 
@@ -309,7 +316,13 @@ func formatBuiltinUAList() string {
 		if ua.DefaultEnabled {
 			defaultStr = " [default]"
 		}
-		sb.WriteString(fmt.Sprintf("  - %s (%s, %dx%d)%s\n", name, mobileStr, ua.ViewportWidth, ua.ViewportHeight, defaultStr))
+		width := ua.Screen.Horizontal.Width
+		height := ua.Screen.Horizontal.Height
+		if ua.Mobile {
+			width = ua.Screen.Vertical.Width
+			height = ua.Screen.Vertical.Height
+		}
+		sb.WriteString(fmt.Sprintf("  - %s (%s, %dx%d)%s\n", name, mobileStr, width, height, defaultStr))
 	}
 	return sb.String()
 }

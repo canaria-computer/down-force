@@ -71,7 +71,8 @@ func runComplete(cmd *cobra.Command, args []string) {
 		if builtin != nil && ua.UserAgentString == builtin.UserAgentString {
 			fmt.Printf("  • %s\n", ua.Name)
 			fmt.Printf("    UA: %s...\n", truncateString(ua.UserAgentString, 60))
-			fmt.Printf("    Viewport: %dx%d\n", ua.ViewportWidth, ua.ViewportHeight)
+			fmt.Printf("    Viewport (Horiz): %dx%d\n", ua.Screen.Horizontal.Width, ua.Screen.Horizontal.Height)
+			fmt.Printf("    Viewport (Vert):  %dx%d\n", ua.Screen.Vertical.Width, ua.Screen.Vertical.Height)
 			fmt.Println()
 		}
 	}

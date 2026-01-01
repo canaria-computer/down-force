@@ -124,9 +124,9 @@ func GenerateTemplate(opts TemplateOptions) string {
 		if opts.IncludeComments {
 			if ua := GetBuiltinUserAgent(name); ua != nil {
 				if ua.Mobile {
-					sb.WriteString(fmt.Sprintf("    # Mobile: %dx%d\n", ua.ViewportWidth, ua.ViewportHeight))
+					sb.WriteString(fmt.Sprintf("    # Mobile: %dx%d\n", ua.Screen.Vertical.Width, ua.Screen.Vertical.Height))
 				} else {
-					sb.WriteString(fmt.Sprintf("    # Desktop: %dx%d\n", ua.ViewportWidth, ua.ViewportHeight))
+					sb.WriteString(fmt.Sprintf("    # Desktop: %dx%d\n", ua.Screen.Horizontal.Width, ua.Screen.Horizontal.Height))
 				}
 			}
 		}
@@ -143,8 +143,14 @@ func GenerateTemplate(opts TemplateOptions) string {
 		sb.WriteString("  # Example: Custom browser with explicit UA string\n")
 		sb.WriteString("  # - name: \"Custom_Browser\"\n")
 		sb.WriteString("  #   user_agent_string: \"CustomBot/1.0\"\n")
-		sb.WriteString("  #   viewport_width: 1280\n")
-		sb.WriteString("  #   viewport_height: 720\n")
+		sb.WriteString("  #   screen:\n")
+		sb.WriteString("  #     device_pixel_ratio: 2.0\n")
+		sb.WriteString("  #     horizontal:\n")
+		sb.WriteString("  #       width: 1920\n")
+		sb.WriteString("  #       height: 1080\n")
+		sb.WriteString("  #     vertical:\n")
+		sb.WriteString("  #       width: 1080\n")
+		sb.WriteString("  #       height: 1920\n")
 	}
 
 	sb.WriteString("\n")

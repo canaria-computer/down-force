@@ -58,9 +58,6 @@ type UserAgentConfig struct {
 	AcceptLanguage  string        `yaml:"accept_language,omitempty" json:"accept_language,omitempty"`
 	Capabilities    []string      `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
 	Screen          *ScreenConfig `yaml:"screen,omitempty" json:"screen,omitempty"`
-	// Legacy viewport fields (for backward compatibility)
-	ViewportWidth   int    `yaml:"viewport_width,omitempty" json:"viewport_width,omitempty"`
-	ViewportHeight  int    `yaml:"viewport_height,omitempty" json:"viewport_height,omitempty"`
 }
 
 // ValidationError represents a single validation error
@@ -113,13 +110,7 @@ func (ua *UserAgentConfig) ToDeviceEmulation() devices.Device {
 		}
 	}
 
-	// Backward compatibility: use viewport if Screen is not set
-	if ua.Screen == nil && (ua.ViewportWidth > 0 || ua.ViewportHeight > 0) {
-		dev.Screen.Vertical = devices.ScreenSize{
-			Width:  ua.ViewportWidth,
-			Height: ua.ViewportHeight,
-		}
-	}
+
 
 	return dev
 }

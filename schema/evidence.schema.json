@@ -3,13 +3,20 @@
   "title": "Evidence Configuration Schema",
   "description": "Schema for down-force phishing evidence collection configuration with device emulation support",
   "type": "object",
-  "required": ["version", "target", "user_agents"],
+  "required": [
+    "version",
+    "target",
+    "user_agents"
+  ],
   "properties": {
     "version": {
       "type": "string",
       "description": "Configuration version",
       "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
-      "examples": ["1.0", "1.0.0"]
+      "examples": [
+        "1.0",
+        "1.0.0"
+      ]
     },
     "report_id": {
       "type": "string",
@@ -19,19 +26,27 @@
     "target": {
       "type": "object",
       "description": "Target site information",
-      "required": ["url", "brand", "legitimate_domain"],
+      "required": [
+        "url",
+        "brand",
+        "legitimate_domain"
+      ],
       "properties": {
         "url": {
           "type": "string",
           "description": "Target URL (suspected phishing site)",
           "format": "uri",
-          "examples": ["https://phishing.example.com"]
+          "examples": [
+            "https://phishing.example.com"
+          ]
         },
         "brand": {
           "type": "string",
           "description": "Brand or organization being impersonated",
           "minLength": 1,
-          "examples": ["Example Bank"]
+          "examples": [
+            "Example Bank"
+          ]
         },
         "legitimate_url": {
           "type": "string",
@@ -42,7 +57,9 @@
           "type": "string",
           "description": "Legitimate domain (for abuse contact lookup)",
           "minLength": 1,
-          "examples": ["bank.example.com"]
+          "examples": [
+            "bank.example.com"
+          ]
         }
       },
       "additionalProperties": false
@@ -53,13 +70,19 @@
       "minItems": 1,
       "items": {
         "type": "object",
-        "required": ["name"],
+        "required": [
+          "name"
+        ],
         "properties": {
           "name": {
             "type": "string",
             "description": "User agent identifier (used as directory name). Matches preset device names if defined. Must be alphanumeric, underscore, or hyphen only.",
             "pattern": "^[a-zA-Z0-9_-]+$",
-            "examples": ["iPhone 14", "Desktop_Chrome", "Mobile_Safari"]
+            "examples": [
+              "iPhone 14",
+              "Desktop_Chrome",
+              "Mobile_Safari"
+            ]
           },
           "user_agent_string": {
             "type": "string",
@@ -69,16 +92,27 @@
           "accept_language": {
             "type": "string",
             "description": "Accept-Language header value. If omitted and name matches preset device, filled automatically.",
-            "examples": ["ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"]
+            "examples": [
+              "ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"
+            ]
           },
           "capabilities": {
             "type": "array",
             "description": "Device capabilities (e.g., touch, mobile). If omitted and name matches preset device, filled automatically.",
             "items": {
               "type": "string",
-              "enum": ["touch", "mobile", "wireless"]
+              "enum": [
+                "touch",
+                "mobile",
+                "wireless"
+              ]
             },
-            "examples": [["touch", "mobile"]]
+            "examples": [
+              [
+                "touch",
+                "mobile"
+              ]
+            ]
           },
           "screen": {
             "type": "object",
@@ -88,7 +122,11 @@
                 "type": "number",
                 "description": "Device pixel ratio (DPR)",
                 "minimum": 0.5,
-                "examples": [1.0, 2.0, 3.0]
+                "examples": [
+                  1.0,
+                  2.0,
+                  3.0
+                ]
               },
               "horizontal": {
                 "type": "object",
@@ -98,16 +136,25 @@
                     "type": "integer",
                     "description": "Width in pixels",
                     "minimum": 1,
-                    "examples": [1920, 844]
+                    "examples": [
+                      1920,
+                      844
+                    ]
                   },
                   "height": {
                     "type": "integer",
                     "description": "Height in pixels",
                     "minimum": 1,
-                    "examples": [1080, 390]
+                    "examples": [
+                      1080,
+                      390
+                    ]
                   }
                 },
-                "required": ["width", "height"]
+                "required": [
+                  "width",
+                  "height"
+                ]
               },
               "vertical": {
                 "type": "object",
@@ -117,29 +164,28 @@
                     "type": "integer",
                     "description": "Width in pixels",
                     "minimum": 1,
-                    "examples": [390, 375]
+                    "examples": [
+                      390,
+                      375
+                    ]
                   },
                   "height": {
                     "type": "integer",
                     "description": "Height in pixels",
                     "minimum": 1,
-                    "examples": [844, 812]
+                    "examples": [
+                      844,
+                      812
+                    ]
                   }
                 },
-                "required": ["width", "height"]
+                "required": [
+                  "width",
+                  "height"
+                ]
               }
             },
             "additionalProperties": false
-          },
-          "viewport_width": {
-            "type": "integer",
-            "description": "(Deprecated) Viewport width. Use screen.vertical.width instead.",
-            "minimum": 1
-          },
-          "viewport_height": {
-            "type": "integer",
-            "description": "(Deprecated) Viewport height. Use screen.vertical.height instead.",
-            "minimum": 1
           }
         },
         "additionalProperties": false

@@ -307,22 +307,14 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 		return fmt.Errorf("failed to navigate to URL: %w", err)
 	}
 
-	if ua.UserAgentString != "" {
-		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
-			log.Warn("Failed to set user agent", "error", err)
-		}
+	// Use Emulate to set User-Agent, Viewport, and other device settings consistently
+	if err := page.Emulate(ua.ToDeviceEmulation()); err != nil {
+		return fmt.Errorf("failed to emulate device: %w", err)
 	}
 
-	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
-		if err := page.SetViewport(&proto.EmulationSetDeviceMetricsOverride{
-			Width:             ua.ViewportWidth,
-			Height:            ua.ViewportHeight,
-			DeviceScaleFactor: 1.0,
-			Mobile:            false,
-		}); err != nil {
-			return fmt.Errorf("failed to set viewport: %w", err)
-		}
-	}
+	// Double check user agent if it was overridden in config but not in device profile
+	// (ToDeviceEmulation should handle this, but explicit check ensures config precedence if needed, 
+	// though ToDeviceEmulation implementation already prefers UA string from config)
 
 	log.Info("Waiting for page load...")
 
