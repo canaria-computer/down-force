@@ -1,78 +1,154 @@
 {
-    "$schema": "http://json-schema.org/draft-07/schema#",
-    "$id": "https://github.com/your-org/down-force/schema/evidence.schema.json",
-    "title": "Evidence Configuration",
-    "description": "Configuration file for phishing evidence collection",
-    "type": "object",
-    "required": ["version", "target", "user_agents"],
-    "properties": {
-        "version": {
-            "type": "string",
-            "pattern": "^\\d+\\.\\d+$",
-            "description": "Schema version"
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Evidence Configuration Schema",
+  "description": "Schema for down-force phishing evidence collection configuration with device emulation support",
+  "type": "object",
+  "required": ["version", "target", "user_agents"],
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "Configuration version",
+      "pattern": "^\\d+\\.\\d+(\\.\\d+)?$",
+      "examples": ["1.0", "1.0.0"]
+    },
+    "report_id": {
+      "type": "string",
+      "description": "Optional existing case ID for report tracking",
+      "minLength": 1
+    },
+    "target": {
+      "type": "object",
+      "description": "Target site information",
+      "required": ["url", "brand", "legitimate_domain"],
+      "properties": {
+        "url": {
+          "type": "string",
+          "description": "Target URL (suspected phishing site)",
+          "format": "uri",
+          "examples": ["https://phishing.example.com"]
         },
-        "report_id": {
-            "type": "string",
-            "description": "Optional case ID for tracking"
+        "brand": {
+          "type": "string",
+          "description": "Brand or organization being impersonated",
+          "minLength": 1,
+          "examples": ["Example Bank"]
         },
-        "target": {
-            "type": "object",
-            "required": ["url", "brand", "legitimate_domain"],
-            "properties": {
-                "url": {
-                    "type": "string",
-                    "format": "uri",
-                    "description": "Phishing URL to investigate"
-                },
-                "brand": {
-                    "type": "string",
-                    "minLength": 1,
-                    "description": "Brand being impersonated"
-                },
-                "legitimate_url": {
-                    "type": "string",
-                    "format": "uri",
-                    "description": "Official website URL"
-                },
-                "legitimate_domain": {
-                    "type": "string",
-                    "pattern": "^[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$",
-                    "description": "Official domain name"
-                }
-            }
+        "legitimate_url": {
+          "type": "string",
+          "description": "Legitimate domain URL for comparison",
+          "format": "uri"
         },
-        "user_agents": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-                "type": "object",
-                "required": ["name"],
-                "properties": {
-                    "name": {
-                        "type": "string",
-                        "pattern": "^[A-Za-z0-9_-]+$",
-                        "description": "User agent name (valid as directory name)"
-                    },
-                    "user_agent_string": {
-                        "type": "string",
-                        "description": "Custom user agent string"
-                    },
-                    "viewport_width": {
-                        "type": "integer",
-                        "minimum": 320,
-                        "maximum": 7680
-                    },
-                    "viewport_height": {
-                        "type": "integer",
-                        "minimum": 240,
-                        "maximum": 4320
-                    }
-                }
-            }
-        },
-        "notes": {
-            "type": "string",
-            "description": "Additional notes about the case"
+        "legitimate_domain": {
+          "type": "string",
+          "description": "Legitimate domain (for abuse contact lookup)",
+          "minLength": 1,
+          "examples": ["bank.example.com"]
         }
+      },
+      "additionalProperties": false
+    },
+    "user_agents": {
+      "type": "array",
+      "description": "List of user agent configurations for collection",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "User agent identifier (used as directory name). Matches preset device names if defined. Must be alphanumeric, underscore, or hyphen only.",
+            "pattern": "^[a-zA-Z0-9_-]+$",
+            "examples": ["iPhone 14", "Desktop_Chrome", "Mobile_Safari"]
+          },
+          "user_agent_string": {
+            "type": "string",
+            "description": "User Agent header string. If omitted and name matches preset device, filled automatically.",
+            "minLength": 1
+          },
+          "accept_language": {
+            "type": "string",
+            "description": "Accept-Language header value. If omitted and name matches preset device, filled automatically.",
+            "examples": ["ja-JP,ja;q=0.9,en-US;q=0.8,en;q=0.7"]
+          },
+          "capabilities": {
+            "type": "array",
+            "description": "Device capabilities (e.g., touch, mobile). If omitted and name matches preset device, filled automatically.",
+            "items": {
+              "type": "string",
+              "enum": ["touch", "mobile", "wireless"]
+            },
+            "examples": [["touch", "mobile"]]
+          },
+          "screen": {
+            "type": "object",
+            "description": "Screen configuration for device emulation. If omitted and name matches preset device, filled automatically.",
+            "properties": {
+              "device_pixel_ratio": {
+                "type": "number",
+                "description": "Device pixel ratio (DPR)",
+                "minimum": 0.5,
+                "examples": [1.0, 2.0, 3.0]
+              },
+              "horizontal": {
+                "type": "object",
+                "description": "Horizontal viewport dimensions",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "description": "Width in pixels",
+                    "minimum": 1,
+                    "examples": [1920, 844]
+                  },
+                  "height": {
+                    "type": "integer",
+                    "description": "Height in pixels",
+                    "minimum": 1,
+                    "examples": [1080, 390]
+                  }
+                },
+                "required": ["width", "height"]
+              },
+              "vertical": {
+                "type": "object",
+                "description": "Vertical viewport dimensions",
+                "properties": {
+                  "width": {
+                    "type": "integer",
+                    "description": "Width in pixels",
+                    "minimum": 1,
+                    "examples": [390, 375]
+                  },
+                  "height": {
+                    "type": "integer",
+                    "description": "Height in pixels",
+                    "minimum": 1,
+                    "examples": [844, 812]
+                  }
+                },
+                "required": ["width", "height"]
+              }
+            },
+            "additionalProperties": false
+          },
+          "viewport_width": {
+            "type": "integer",
+            "description": "(Deprecated) Viewport width. Use screen.vertical.width instead.",
+            "minimum": 1
+          },
+          "viewport_height": {
+            "type": "integer",
+            "description": "(Deprecated) Viewport height. Use screen.vertical.height instead.",
+            "minimum": 1
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "notes": {
+      "type": "string",
+      "description": "Additional information about the phishing case"
     }
+  },
+  "additionalProperties": false
 }
