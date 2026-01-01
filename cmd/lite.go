@@ -1,226 +1,387 @@
 /*
 Copyright © 2025 canaria-computer
 */
+
+// Package cmd implements the CLI commands for down-force evidence collection tool.
 package cmd
 
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/canaria-computer/down-force/internal/appconfig"
+	"github.com/canaria-computer/down-force/internal/config"
+	"github.com/canaria-computer/down-force/internal/report"
+	"github.com/canaria-computer/down-force/internal/utils"
+	"github.com/canaria-computer/down-force/internal/whois"
 	"github.com/charmbracelet/huh"
 	"github.com/charmbracelet/log"
-
-	"github.com/canaria-computer/down-force/internal/config"
-	"github.com/canaria-computer/down-force/internal/utils"
 	"github.com/disintegration/imaging"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
 	"github.com/go-rod/stealth"
+	"github.com/miekg/dns"
 	"github.com/spf13/cobra"
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/inconsolata"
 	"golang.org/x/image/math/fixed"
 	"golang.org/x/net/idna"
+)
 
-	"github.com/canaria-computer/down-force/internal/report"
+const (
+	// Image dimensions and layout
+	fixedImageWidth   = 1920
+	headerTextMarginX = 10
+	// headerTextMarginY = 10
+	charWidth    = 8
+	lineHeight   = 16
+	headerStartY = 20
+
+	// Countdown and timing
+	defaultCountdownSeconds = 3
+
+	// File permissions
+	dirPermissions = 0755
+	// filePermissions = 0600
 )
 
 var (
 	interactiveMode bool
 	configPath      string
 	browserPath     string
+	noComplete      bool
+	idleTimeout     int
+	overallTimeout  int
 )
 
-// liteCmd represents the lite command
 var liteCmd = &cobra.Command{
 	Use:   "lite",
 	Short: "Lite version of evidence collection",
 	Long: `Lite version for quick evidence collection.
 Supports interactive mode for pages requiring manual interaction (e.g., CAPTCHA, login).`,
 	Run: func(cmd *cobra.Command, args []string) {
-		executeLiteCollection(configPath, interactiveMode, browserPath)
+		executeLiteCollection(configPath, interactiveMode, browserPath, noComplete)
 	},
 }
 
-func executeLiteCollection(confPath string, isInteractive bool, browserPath string) {
-	// 1. Load Configuration
+func executeLiteCollection(confPath string, isInteractive bool, browserPath string, noComplete bool) {
 	cfg, modified, err := config.LoadAndCompleteConfig(confPath)
 	if err != nil {
-		log.Fatalf("Failed to load config: %v", err)
-	}
-	if modified {
-		log.Info("Configuration augmented with builtin user agents")
+		log.Fatalf("Failed to load config from %s: %v\n💡 Tip: Run 'down-force init' to create a config file", confPath, err)
 	}
 
-	// 2. Get Access Info (Common)
-	log.Info("Fetching access information...")
+	if modified {
+		log.Info("Configuration augmented with builtin user agents")
+		if !noComplete {
+			if err := config.SaveConfig(confPath, cfg); err != nil {
+				log.Warn("Failed to save completed config", "error", err)
+				log.Info("Continuing with in-memory config...")
+			} else {
+				log.Infof("✅ Updated %s with complete user agent strings", confPath)
+			}
+		}
+	}
+
+	if err := performPreflightChecks(cfg.Target.URL, cfg.UserAgents); err != nil {
+		log.Errorf("❌ Preflight check failed: %v", err)
+		log.Warn("Continuing anyway as the issue may be transient...")
+	}
+
 	accessInfo, err := utils.GetAccessInfo(false)
 	if err != nil {
 		log.Warn("Failed to get access info", "error", err)
+		log.Warn("Continuing without access info - reports will be incomplete")
 	} else {
 		log.Info("Access info retrieved", "ip", accessInfo.FromIPv4, "country", accessInfo.Country)
 	}
 
-	// 3. Create Base Report Directory (Common)
-	reportID := cfg.ReportID
-	if reportID == "" {
-		// User requested Base64 representation of the date value
-		ts := time.Now().Format("20060102-150405")
-		encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
-		reportID = fmt.Sprintf("report-%s", encoded)
-	}
-	if err := os.MkdirAll(reportID, 0755); err != nil {
+	reportID := generateReportID(cfg.ReportID)
+	if err := os.MkdirAll(reportID, dirPermissions); err != nil {
 		log.Fatalf("Failed to create report directory: %v", err)
 	}
 	log.Info("Report directory created", "path", reportID)
 
-	// 4. Processing Loop
-	targetURL := cfg.Target.URL
-	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
-
-	for _, ua := range cfg.UserAgents {
-		log.Info("Processing User Agent", "name", ua.Name)
-
-		// Create UA specific directory
-		uaDir := filepath.Join(reportID, ua.Name)
-		if err := os.MkdirAll(uaDir, 0755); err != nil {
-			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
-			continue
-		}
-
-		if isInteractive {
-			if err := processInteractive(targetURL, ua, uaDir, accessInfo, browserPath); err != nil {
-				log.Errorf("Interactive processing failed for %s: %v", ua.Name, err)
-			}
-		} else {
-			if err := processHeadless(targetURL, ua, uaDir, accessInfo, browserPath); err != nil {
-				log.Errorf("Headless processing failed for %s: %v", ua.Name, err)
-			}
-		}
-	}
-
-	// 5. Generate Report
-	log.Info("Generating report...")
-
-	// Resolve Target IP
-	var ipv4s, ipv6s []string
-	primaryIP := "0.0.0.0"
-
-	u, err := url.Parse(targetURL)
-	if err == nil {
-		host := u.Hostname()
-		ips, err := net.LookupIP(host)
-		if err == nil {
-			for _, ip := range ips {
-				if ip4 := ip.To4(); ip4 != nil {
-					ipv4s = append(ipv4s, ip4.String())
-					if primaryIP == "0.0.0.0" {
-						primaryIP = ip4.String()
-					}
-				} else {
-					ipv6s = append(ipv6s, ip.String())
-				}
-			}
-			// If we have v6 but no v4, use first v6 as primary for GeoIP
-			if primaryIP == "0.0.0.0" && len(ipv6s) > 0 {
-				primaryIP = ipv6s[0]
-			}
-		} else {
-			log.Warn("Failed to resolve target IP", "host", host, "error", err)
-		}
-	}
-
-	targetIPv4 := strings.Join(ipv4s, ", ")
-	targetIPv6 := strings.Join(ipv6s, ", ")
-
-	// fetch GeoIP for target
-	var targetGeo *utils.GeoIPInfo
-	if primaryIP != "0.0.0.0" {
-		info, err := utils.GetGeoIPInfo(primaryIP)
-		if err != nil {
-			log.Warn("Failed to get target GeoIP info", "ip", primaryIP, "error", err)
-		} else {
-			targetGeo = info
-		}
-	}
-
-	// Mock screenshots list for now (or collect them properly if return values allowed)
-	// In the loop above we didn't collect the paths.
-	// Simple approach: list generated files.
-	var screenshots []string
-	filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
-		if err == nil && !info.IsDir() && strings.HasSuffix(info.Name(), ".png") {
-			screenshots = append(screenshots, path)
-		}
-		return nil
-	})
-
-	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
-		log.Error("Failed to generate report", "error", err)
-	} else {
-		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
-	}
+	processUserAgents(cfg.Target.URL, cfg.UserAgents, reportID, isInteractive, browserPath, accessInfo)
+	generateReport(reportID, cfg, accessInfo, cfg.Target.URL)
 
 	log.Info("All processing completed")
 }
 
-func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
-	// Interactive: Headless = false
-	// Use launcher to configure headful mode
-	l := launcher.New().Headless(false)
-	if browserPath != "" {
-		l.Bin(browserPath)
-	}
-	u := l.MustLaunch()
-	browser := rod.New().ControlURL(u).MustConnect()
-	defer browser.MustClose()
+func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfig) error {
+	uPre, err := url.Parse(targetURL)
+	if err == nil {
+		host := uPre.Hostname()
+		if net.ParseIP(host) == nil {
+			log.Info("Performing pre-flight domain check...", "domain", host)
+			res, err := whois.LookupDomain(host)
+			if err != nil {
+				log.Warn("Failed to lookup domain info (non-fatal)", "error", err)
+			} else {
+				status := whois.CheckDomainStatus(res)
+				log.Info("Domain status verified", "status", status.String())
 
-	page := stealth.MustPage(browser)
-	page.MustNavigate(targetURL)
-
-	// Block input immediately
-	log.Debug("blocking user input via CDP")
-	inputBlock := proto.InputSetIgnoreInputEvents{Ignore: true}
-	if err := inputBlock.Call(page); err != nil {
-		return fmt.Errorf("failed to block input: %w", err)
-	}
-
-	// Set User Agent
-	if ua.UserAgentString != "" {
-		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
-			log.Warn("Failed to set user agent", "error", err)
+				if status.ShouldAbort() {
+					return fmt.Errorf("Critical Domain Status: %s. The domain is likely inactive", status.String())
+				}
+			}
 		}
 	}
 
-	// Set Viewport
-	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
-		page.MustSetViewport(ua.ViewportWidth, ua.ViewportHeight, 1.0, false)
+	checkUA := "Mozilla/5.0 (compatible; DownForce/1.0)"
+	if len(userAgents) > 0 {
+		checkUA = userAgents[0].UserAgentString
 	}
 
-	// Wait for load
+	if err := utils.CheckReachability(targetURL, checkUA); err != nil {
+		return fmt.Errorf("Target URL %s is unreachable. Aborting", targetURL)
+	}
+
+	return nil
+}
+
+// generateReportID creates a unique report ID from config or timestamp.
+func generateReportID(configReportID string) string {
+	if configReportID != "" {
+		return configReportID
+	}
+
+	ts := time.Now().Format("20060102-150405")
+	encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
+	return fmt.Sprintf("report-%s", encoded)
+}
+
+func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportID string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
+	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
+
+	var successCount int
+	var failureCount int
+
+	for _, ua := range userAgents {
+		log.Info("Processing User Agent", "name", ua.Name)
+
+		uaDir := filepath.Join(reportID, ua.Name)
+		if err := os.MkdirAll(uaDir, dirPermissions); err != nil {
+			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
+			failureCount++
+			continue
+		}
+
+		var err error
+		if isInteractive {
+			err = processInteractive(targetURL, ua, uaDir, accessInfo, browserPath)
+		} else {
+			err = processHeadless(targetURL, ua, uaDir, accessInfo, browserPath)
+		}
+
+		if err != nil {
+			log.Errorf("Processing failed for %s: %v", ua.Name, err)
+			failureCount++
+		} else {
+			successCount++
+		}
+	}
+
+	log.Info("Processing completed", "success", successCount, "failed", failureCount, "total", len(userAgents))
+
+	if successCount == 0 {
+		log.Fatalf("All user agents failed to process")
+	}
+}
+
+func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
+	browser, page, err := initializeBrowser(browserPath, false)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := browser.Close(); err != nil {
+			log.Warn("Failed to close browser", "error", err)
+		}
+	}()
+
+	if err := navigateAndSetup(page, targetURL, ua, true); err != nil {
+		return err
+	}
+
+	if err := setInputBlocked(page, true); err != nil {
+		return err
+	}
+
+	if err := setInputBlocked(page, false); err != nil {
+		return err
+	}
+
+	confirmed, err := promptUserForCapture()
+	if err != nil {
+		return err
+	}
+
+	if !confirmed {
+		log.Info("Screenshot cancelled by user")
+		return nil
+	}
+
+	if err := setInputBlocked(page, true); err != nil {
+		return err
+	}
+
+	performCountdown(defaultCountdownSeconds)
+
+	log.Info("Capturing screenshot...")
+	screenshotBytes, err := page.Screenshot(true, nil)
+	if err != nil {
+		return fmt.Errorf("screenshot failed: %w", err)
+	}
+
+	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
+}
+
+func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
+	browser, page, err := initializeBrowser(browserPath, true)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		if err := browser.Close(); err != nil {
+			log.Warn("Failed to close browser", "error", err)
+		}
+	}()
+
+	if err := navigateAndSetup(page, targetURL, ua, false); err != nil {
+		return err
+	}
+
+	screenshotBytes, err := page.Screenshot(true, nil)
+	if err != nil {
+		return fmt.Errorf("screenshot failed: %w", err)
+	}
+
+	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
+}
+
+func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Page, error) {
+
+	l := launcher.New().Headless(headless)
+	if browserPath != "" {
+		l.Bin(browserPath)
+	}
+
+	u, err := l.Launch()
+	if err != nil {
+		return nil, nil, fmt.Errorf("failed to launch browser: %w", err)
+	}
+
+	browser := rod.New().ControlURL(u)
+	if err := browser.Connect(); err != nil {
+		return nil, nil, fmt.Errorf("failed to connect to browser: %w", err)
+	}
+
+	page, err := stealth.Page(browser)
+	if err != nil {
+		browser.Close()
+		return nil, nil, fmt.Errorf("failed to create stealth page: %w", err)
+	}
+
+	return browser, page, nil
+}
+
+func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfig, isInteractive bool) error {
+	appCfg := appconfig.GetConfig()
+
+	if err := page.Navigate(targetURL); err != nil {
+		return fmt.Errorf("failed to navigate to URL: %w", err)
+	}
+
+	// Use Emulate to set User-Agent, Viewport, and other device settings consistently
+	if err := page.Emulate(ua.ToDeviceEmulation()); err != nil {
+		return fmt.Errorf("failed to emulate device: %w", err)
+	}
+
+	// Double check user agent if it was overridden in config but not in device profile
+	// (ToDeviceEmulation should handle this, but explicit check ensures config precedence if needed, 
+	// though ToDeviceEmulation implementation already prefers UA string from config)
+
 	log.Info("Waiting for page load...")
-	page.MustWaitLoad()
-	page.MustWaitIdle()
 
-	// Unblock for interaction
-	log.Debug("unblocking user input for interaction")
-	inputUnblock := proto.InputSetIgnoreInputEvents{Ignore: false}
-	if err := inputUnblock.Call(page); err != nil {
-		return fmt.Errorf("failed to unblock input: %w", err)
+	// Determine timeouts
+	idleDuration := time.Duration(appCfg.Browser.IdleTimeout) * time.Second
+	if idleTimeout >= 0 {
+		idleDuration = time.Duration(idleTimeout) * time.Second
 	}
 
-	// Prompt user
+	totalTimeout := time.Duration(appCfg.Browser.PageLoadTimeout) * time.Second
+	if overallTimeout >= 0 {
+		totalTimeout = time.Duration(overallTimeout) * time.Second
+	}
+
+	page = page.Timeout(totalTimeout)
+	if err := page.WaitLoad(); err != nil {
+		return fmt.Errorf("failed to wait for page load: %w", err)
+	}
+
+	if !isInteractive {
+		log.Infof("Waiting for network idle (idle: %s, timeout: %s)...", idleDuration, totalTimeout)
+
+		ctx, cancel := context.WithTimeout(context.Background(), totalTimeout)
+		defer cancel()
+
+		timeoutPage := page.Context(ctx)
+		restore := page.EnableDomain(&proto.NetworkEnable{})
+		defer restore()
+
+		wait := timeoutPage.WaitRequestIdle(
+			idleDuration,
+			[]string{".*"},
+			nil,
+			[]proto.NetworkResourceType{
+				proto.NetworkResourceTypeWebSocket,
+				proto.NetworkResourceTypeEventSource,
+			},
+		)
+		wait()
+
+		if err := ctx.Err(); err != nil {
+			if errors.Is(err, context.DeadlineExceeded) {
+				log.Warn("Page did not resolve all network requests within timeout. Proceeding with capture...", "timeout", totalTimeout)
+			} else {
+				log.Warn("Error waiting for idle (proceeding)", "error", err)
+			}
+		}
+	}
+
+	return nil
+}
+
+func setInputBlocked(page *rod.Page, blocked bool) error {
+	action := "blocking"
+	if !blocked {
+		action = "unblocking"
+	}
+	log.Debug(action + " user input via CDP")
+
+	input := proto.InputSetIgnoreInputEvents{Ignore: blocked}
+	if err := input.Call(page); err != nil {
+		return fmt.Errorf("failed to %s input: %w", action, err)
+	}
+	return nil
+}
+
+func promptUserForCapture() (bool, error) {
 	var confirm bool
 	err := huh.NewConfirm().
 		Title("Browser is ready. Interact if needed, then confirm to capture screenshot.").
@@ -230,82 +391,23 @@ func processInteractive(targetURL string, ua config.UserAgentConfig, outputDir s
 		Run()
 
 	if err != nil {
-		return fmt.Errorf("user prompt failed: %w", err)
+		return false, fmt.Errorf("user prompt failed: %w", err)
 	}
 
-	if !confirm {
-		log.Info("Screenshot cancelled by user")
-		return nil
-	}
+	return confirm, nil
+}
 
-	// Block again for capture
-	log.Debug("blocking user input for capture")
-	inputReblock := proto.InputSetIgnoreInputEvents{Ignore: true}
-	if err := inputReblock.Call(page); err != nil {
-		return fmt.Errorf("failed to re-block input: %w", err)
-	}
-
-	// 3-second countdown
-	fmt.Println("Capturing in 3 seconds...")
-	for i := 3; i > 0; i-- {
+// performCountdown displays a countdown before taking action.
+func performCountdown(seconds int) {
+	fmt.Printf("Capturing in %d seconds...\n", seconds)
+	for i := seconds; i > 0; i-- {
 		fmt.Printf("%d...\n", i)
-		time.Sleep(1 * time.Second)
+		time.Sleep(time.Second)
 	}
-
-	// Capture Screenshot
-	log.Info("Capturing screenshot...")
-	screenshotBytes, err := page.Screenshot(true, nil) // fullPage=true? logic implies full page or viewport. existing lite was simple Screenshot().
-	// existing used page.MustScreenshot() which is viewport unless fullpage generic?
-	// rod.Screenshot defaults to viewport.
-	// But let's stick to simple page.MustScreenshot() for now to match PoC behavior, or better page.Screenshot(false, nil) for viewport as mostly desired for evidence.
-	// Actually for evidence, full page is often preferred. But let's use standard page.MustScreenshot() which is what PoC did.
-	if err != nil {
-		return fmt.Errorf("screenshot failed: %w", err)
-	}
-
-	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
 }
 
-func processHeadless(targetURL string, ua config.UserAgentConfig, outputDir string, accessInfo *utils.AccessInfo, browserPath string) error {
-	// Standard Headless
-	l := launcher.New()
-	if browserPath != "" {
-		l.Bin(browserPath)
-	}
-	u := l.MustLaunch()
-	browser := rod.New().ControlURL(u).MustConnect()
-	defer browser.MustClose()
-
-	page := stealth.MustPage(browser)
-	page.MustNavigate(targetURL)
-
-	if ua.UserAgentString != "" {
-		if err := page.SetUserAgent(&proto.NetworkSetUserAgentOverride{UserAgent: ua.UserAgentString}); err != nil {
-			log.Warn("Failed to set user agent", "error", err)
-		}
-	}
-
-	if ua.ViewportWidth > 0 && ua.ViewportHeight > 0 {
-		page.MustSetViewport(ua.ViewportWidth, ua.ViewportHeight, 1.0, false)
-	}
-
-	page.MustWaitLoad()
-	page.MustWaitIdle()
-
-	screenshotBytes, err := page.Screenshot(true, nil) // Full page? existing PoC was MustScreenshot().
-	// Let's use MustScreenshot() equivalent for consistency if PoC was good.
-	// page.MustScreenshot() captures the viewport.
-	// If existing PoC used MustScreenshot(), I will use it.
-	// But explicitly handling error is better.
-	if err != nil {
-		return fmt.Errorf("screenshot failed: %w", err)
-	}
-
-	return saveScreenshot(screenshotBytes, targetURL, ua.UserAgentString, outputDir, accessInfo)
-}
-
+// saveScreenshot saves the screenshot with header information to disk.
 func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir string, accessInfo *utils.AccessInfo) error {
-	// Decode
 	screenshotImg, err := imaging.Decode(bytes.NewReader(data))
 	if err != nil {
 		return fmt.Errorf("failed to decode screenshot: %w", err)
@@ -328,61 +430,65 @@ func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir s
 	return nil
 }
 
-func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *string, userAgent string) (image.Image, error) {
-	// Fixed width for standard output
-	const fixedWidth = 1920
-
+// addHeaderToImage adds access information header to the screenshot.
+func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, targetURL *string, userAgent string) (image.Image, error) {
 	bounds := baseImg.Bounds()
 	screenshotWidth := bounds.Dx()
 	screenshotHeight := bounds.Dy()
 
-	// Create final image with fixed width.
-	// The height will be determined later, but width is always 1920.
-	// We need to calculate text wrapping based on 1920px.
+	lines := buildHeaderLines(info, targetURL, userAgent)
+	headerHeight := headerStartY + (len(lines) * lineHeight) + 10
 
-	textMarginX := 10
-	availableWidth := fixedWidth - (textMarginX * 2)
-	charWidth := 8 // inconsolata.Regular8x16 character width
+	newImg := image.NewRGBA(image.Rect(0, 0, fixedImageWidth, headerHeight+screenshotHeight))
 
-	// Wrap User-Agent to fit fixed width
+	draw.Draw(newImg, image.Rect(0, 0, fixedImageWidth, headerHeight), image.NewUniform(color.Black), image.Point{}, draw.Src)
+
+	dstX := (fixedImageWidth - screenshotWidth) / 2
+	screenshotRect := image.Rect(dstX, headerHeight, dstX+screenshotWidth, headerHeight+screenshotHeight)
+	draw.Draw(newImg, screenshotRect, baseImg, image.Point{}, draw.Src)
+
+	drawHeaderText(newImg, lines)
+
+	return newImg, nil
+}
+
+// buildHeaderLines constructs the text lines for the screenshot header.
+func buildHeaderLines(info *utils.AccessInfo, targetURL *string, userAgent string) []string {
+	availableWidth := fixedImageWidth - (headerTextMarginX * 2)
 	maxCharsPerLine := availableWidth / charWidth
 	if maxCharsPerLine < 20 {
 		maxCharsPerLine = 20
 	}
 
-	// We can use simple wrapping now because we have plenty of space (1920px)
 	uaLines := wrapText(userAgent, maxCharsPerLine)
-
 	now := info.Timestamp.UTC().Format(time.RFC3339)
 
-	// URL parsing
-	targetURL := *TargetURL
-	parsedURL, err := url.Parse(targetURL)
+	parsedURL, err := url.Parse(*targetURL)
 	if err != nil {
 		log.Warnf("Failed to parse target URL: %v", err)
 		parsedURL = &url.URL{Host: "invalid-url"}
 	}
+
 	punycodeHost := parsedURL.Host
 	if parsedURL.Host != "" {
 		if asciiHost, err := idna.ToASCII(parsedURL.Host); err == nil {
 			punycodeHost = asciiHost
 		}
 	}
+
 	origin := fmt.Sprintf("%s://%s", parsedURL.Scheme, punycodeHost)
 	fullURLCopy := *parsedURL
 	fullURLCopy.Host = punycodeHost
 	fullURL := fullURLCopy.String()
 
-	// Truncate URLs (using fixed width context, so usually no truncation needed)
 	maxOriginLen := maxCharsPerLine - 14
 	maxFullURLLen := maxCharsPerLine - 14
 	truncatedOrigin := truncateString(origin, maxOriginLen)
 	truncatedFullURL := truncateString(fullURL, maxFullURLLen)
 
-	// Build lines array
 	lines := []string{
 		fmt.Sprintf("Access Information - %s", now),
-		string(bytes.Repeat([]byte("-"), maxCharsPerLine)), // Dynamic separator for 1920px
+		string(bytes.Repeat([]byte("-"), maxCharsPerLine)),
 		fmt.Sprintf("Origin:       %s", truncatedOrigin),
 		fmt.Sprintf("Full URL:     %s", truncatedFullURL),
 	}
@@ -398,7 +504,6 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *st
 
 	lines = append(lines, string(bytes.Repeat([]byte("-"), maxCharsPerLine)))
 
-	// Helper to wrap generic text (even with 1920px, very long strings might need wrapping)
 	wrapField := func(label, value string) {
 		fullLine := fmt.Sprintf("%s%s", label, value)
 		if len([]rune(fullLine)) <= maxCharsPerLine {
@@ -418,70 +523,28 @@ func addHeaderToImage(baseImg image.Image, info *utils.AccessInfo, TargetURL *st
 
 	lines = append(lines, string(bytes.Repeat([]byte("-"), maxCharsPerLine)))
 
-	// Calculate dimensions
-	lineHeight := 16
-	startY := 20
-	headerHeight := startY + (len(lines) * lineHeight) + 10
+	return lines
+}
 
-	// Validate minimal width (screenshot might be wider than 1920? unlikely for mobile but possible for 4k desktop)
-	// User said "Always fixed 1920px". If screenshot > 1920, we should probably crop or resize or expand.
-	// Usually "Standard Evidence" implies 1920 is the canvas. If screenshot is bigger, the canvas grows?
-	// But user said "Always fix width to 1920px". So if screenshot > 1920, we might need to downscale or let it crop?
-	// Safer assumption: Canvas Width = Max(1920, ScreenshotWidth). But user said "Fixed 1920".
-	// Let's stick to 1920. If screenshot is larger, it gets cropped. But mobile is usually smaller.
-
-	finalWidth := fixedWidth
-
-	newImg := image.NewRGBA(image.Rect(0, 0, finalWidth, headerHeight+screenshotHeight))
-
-	// 1. Draw Header Background (Black) - Full Width
-	draw.Draw(newImg, image.Rect(0, 0, finalWidth, headerHeight), image.NewUniform(color.Black), image.Point{}, draw.Src)
-
-	// 2. Draw Screenshot - Centered horizontally at the bottom
-	// Calculate center X
-	// If screenshotWidth < 1920: (1920 - w) / 2
-	// If screenshotWidth > 1920: (1920 - w) / 2 (result is negative, drawing starts at negative, effectively cropping center)
-
-	var dstX int
-	if screenshotWidth < finalWidth {
-		dstX = (finalWidth - screenshotWidth) / 2
-	} else {
-		// Center crop behavior implies dstX is negative?
-		// Wait, user wants "padding" for mobile (narrow).
-		// For wide, if I fix 1920, I must crop or resize. I'll center.
-		dstX = (finalWidth - screenshotWidth) / 2
-	}
-
-	// Draw screenshot
-	// Transparent padding is achieved because newImg is zero-initialized (transparent distinct from black).
-	// We only filled the header rect with Black. The rest is transparent.
-
-	screenshotRect := image.Rect(dstX, headerHeight, dstX+screenshotWidth, headerHeight+screenshotHeight)
-	draw.Draw(newImg, screenshotRect, baseImg, image.Point{}, draw.Src)
-
-	// 3. Draw Header Text
+// drawHeaderText renders text lines onto the image.
+func drawHeaderText(img *image.RGBA, lines []string) {
 	face := inconsolata.Regular8x16
 	d := &font.Drawer{
-		Dst:  newImg,
+		Dst:  img,
 		Src:  image.NewUniform(color.White),
 		Face: face,
 	}
 
-	startX := textMarginX
 	for i, line := range lines {
 		d.Dot = fixed.Point26_6{
-			X: fixed.I(startX),
-			Y: fixed.I(startY + i*lineHeight),
+			X: fixed.I(headerTextMarginX),
+			Y: fixed.I(headerStartY + i*lineHeight),
 		}
 		d.DrawString(line)
 	}
-
-	log.Infof("Header added with fixed width %d: origin=%s", finalWidth, truncatedOrigin)
-
-	return newImg, nil
 }
 
-// wrapText wraps text to fit within maxCharsPerLine without breaking words when possible
+// wrapText splits text into multiple lines based on character limit.
 func wrapText(text string, maxCharsPerLine int) []string {
 	runes := []rune(text)
 	if len(runes) <= maxCharsPerLine {
@@ -501,7 +564,7 @@ func wrapText(text string, maxCharsPerLine int) []string {
 	return lines
 }
 
-// truncateString safely truncates a string to maxLen runes, appending "..." if truncated
+// truncateString truncates a string to maxLen characters with ellipsis.
 func truncateString(s string, maxLen int) string {
 	runes := []rune(s)
 	if len(runes) <= maxLen {
@@ -513,10 +576,196 @@ func truncateString(s string, maxLen int) string {
 	return string(runes[:maxLen-3]) + "..."
 }
 
+// generateReport creates the final markdown report.
+func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string) {
+	log.Info("Generating report...")
+
+	targetIPv4, targetIPv6, targetGeo := resolveTargetInfo(targetURL)
+
+	var screenshots []string
+	if err := filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
+		if err != nil {
+			log.Warn("Error walking directory", "path", path, "error", err)
+			return nil // Continue walking despite errors
+		}
+		if !info.IsDir() && strings.HasSuffix(info.Name(), ".png") {
+			screenshots = append(screenshots, path)
+		}
+		return nil
+	}); err != nil {
+		log.Warn("Failed to scan screenshots", "error", err)
+	}
+
+	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
+		log.Errorf("Failed to generate report: %v", err)
+		log.Warn("Evidence collection completed but report generation failed")
+	} else {
+		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
+	}
+}
+
+// isPublicIP checks if the IP address is a public unicast address.
+func isPublicIP(addr netip.Addr) bool {
+	if !addr.IsValid() {
+		return false
+	}
+	// Reject loopback, link-local, multicast, private ranges
+	if addr.IsLoopback() || addr.IsLinkLocalUnicast() || addr.IsMulticast() || addr.IsPrivate() {
+		return false
+	}
+	// IPv4: check for reserved ranges
+	if addr.Is4() {
+		return addr.IsUnspecified() == false
+	}
+	// IPv6: check for global unicast
+	if addr.Is6() {
+		return addr.IsGlobalUnicast()
+	}
+	return false
+}
+
+// lookupAddresses performs DNS resolution including HTTPS/SVCB record support.
+// It tries both A/AAAA and HTTPS records, deduplicates results, and returns all public addresses.
+func lookupAddresses(ctx context.Context, host string) ([]netip.Addr, error) {
+	var addrs []netip.Addr
+
+	// Try standard A/AAAA lookup
+	ips, err := net.DefaultResolver.LookupIP(ctx, "ip", host)
+	if err == nil && len(ips) > 0 {
+		for _, ip := range ips {
+			if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+				if !slices.Contains(addrs, addr) {
+					addrs = append(addrs, addr)
+				}
+			}
+		}
+	} else if err != nil {
+		log.Debug("Failed to lookup A/AAAA records", "host", host, "error", err)
+	}
+
+	// Always try HTTPS/SVCB records for additional endpoints
+	if err := lookupHTTPSRecord(ctx, host, &addrs); err != nil {
+		log.Debug("Failed to lookup HTTPS record", "host", host, "error", err)
+	}
+
+	if len(addrs) == 0 {
+		return nil, fmt.Errorf("no public addresses found for %s", host)
+	}
+
+	return addrs, nil
+}
+
+// lookupHTTPSRecord attempts to resolve HTTPS (type 65) and SVCB (type 64) records.
+func lookupHTTPSRecord(ctx context.Context, host string, addrs *[]netip.Addr) error {
+	c := &dns.Client{}
+	m := &dns.Msg{}
+	m.SetQuestion(dns.Fqdn(host), dns.TypeHTTPS)
+
+	// Use system resolver
+	r, _, err := c.ExchangeContext(ctx, m, net.JoinHostPort("8.8.8.8", "53"))
+	if err != nil {
+		return err
+	}
+
+	for _, ans := range r.Answer {
+		if https, ok := ans.(*dns.HTTPS); ok {
+			for _, sv := range https.Value {
+				if ips, ok := sv.(*dns.SVCBIPv4Hint); ok {
+					for _, ip := range ips.Hint {
+						if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+							if !slices.Contains(*addrs, addr) {
+								*addrs = append(*addrs, addr)
+							}
+						}
+					}
+				}
+				if ips, ok := sv.(*dns.SVCBIPv6Hint); ok {
+					for _, ip := range ips.Hint {
+						if addr, err := netip.ParseAddr(ip.String()); err == nil && isPublicIP(addr) {
+							if !slices.Contains(*addrs, addr) {
+								*addrs = append(*addrs, addr)
+							}
+						}
+					}
+				}
+			}
+		}
+	}
+
+	return nil
+}
+
+// resolveTargetInfo resolves IP addresses and geo information for the target.
+func resolveTargetInfo(targetURL string) (string, string, *utils.GeoIPInfo) {
+	u, err := url.Parse(targetURL)
+	if err != nil {
+		log.Warn("Failed to parse target URL", "url", targetURL, "error", err)
+		return "", "", nil
+	}
+
+	host := u.Hostname()
+	if host == "" {
+		log.Warn("No hostname in target URL", "url", targetURL)
+		return "", "", nil
+	}
+
+	// Create context with timeout for DNS resolution
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	// Perform DNS resolution with public IP filtering
+	addrs, err := lookupAddresses(ctx, host)
+	if err != nil {
+		log.Warn("Failed to resolve target addresses", "host", host, "error", err)
+		return "", "", nil
+	}
+
+	var ipv4Strs, ipv6Strs []string
+	var primaryIP netip.Addr
+
+	for _, addr := range addrs {
+		if !isPublicIP(addr) {
+			log.Debug("Skipping non-public IP", "ip", addr.String())
+			continue
+		}
+
+		if addr.Is4() && len(ipv4Strs) == 0 {
+			primaryIP = addr
+		}
+		if addr.Is4() {
+			ipv4Strs = append(ipv4Strs, addr.String())
+		} else {
+			ipv6Strs = append(ipv6Strs, addr.String())
+		}
+	}
+
+	// Set primary IP if IPv4 not found but IPv6 exists
+	if !primaryIP.IsValid() && len(ipv6Strs) > 0 {
+		if addr, err := netip.ParseAddr(ipv6Strs[0]); err == nil {
+			primaryIP = addr
+		}
+	}
+
+	var targetGeo *utils.GeoIPInfo
+	if primaryIP.IsValid() {
+		info, err := utils.GetGeoIPInfo(primaryIP.String())
+		if err != nil {
+			log.Warn("Failed to get target GeoIP info", "ip", primaryIP.String(), "error", err)
+		} else {
+			targetGeo = info
+		}
+	}
+
+	return strings.Join(ipv4Strs, ", "), strings.Join(ipv6Strs, ", "), targetGeo
+}
+
 func init() {
 	rootCmd.AddCommand(liteCmd)
 
 	liteCmd.Flags().BoolVarP(&interactiveMode, "interactive", "i", false, "Enable interactive mode (headful browser, manual trigger)")
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
+	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
+	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", -1, "Idle timeout in seconds (overrides config)")
+	liteCmd.Flags().IntVar(&overallTimeout, "timeout", -1, "Overall page load timeout in seconds (overrides config)")
 }

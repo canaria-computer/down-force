@@ -49,12 +49,10 @@ func init() {
 func runComplete(cmd *cobra.Command, args []string) {
 	configPath := args[0]
 
-	// Check if config file exists
 	if _, err := os.Stat(configPath); os.IsNotExist(err) {
 		log.Fatalf("❌ Config file not found: %s", configPath)
 	}
 
-	// Load and complete config
 	cfg, modified, err := config.LoadAndCompleteConfig(configPath)
 	if err != nil {
 		log.Fatalf("❌ Failed to load config: %v", err)
@@ -65,16 +63,16 @@ func runComplete(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	// Show what was completed
 	fmt.Println("📝 Changes to be applied:")
 	fmt.Println()
 
 	for _, ua := range cfg.UserAgents {
 		builtin := config.GetBuiltinUserAgent(ua.Name)
-		if builtin != nil && ua.UserAgentString == builtin.UserAgentString {
+		if builtin != nil && ua.UserAgentString == builtin.Name {
 			fmt.Printf("  • %s\n", ua.Name)
 			fmt.Printf("    UA: %s...\n", truncateString(ua.UserAgentString, 60))
-			fmt.Printf("    Viewport: %dx%d\n", ua.ViewportWidth, ua.ViewportHeight)
+			fmt.Printf("    Viewport (Horiz): %dx%d\n", ua.Screen.Horizontal.Width, ua.Screen.Horizontal.Height)
+			fmt.Printf("    Viewport (Vert):  %dx%d\n", ua.Screen.Vertical.Width, ua.Screen.Vertical.Height)
 			fmt.Println()
 		}
 	}
@@ -84,7 +82,6 @@ func runComplete(cmd *cobra.Command, args []string) {
 		return
 	}
 
-	// Save the completed config
 	if err := config.SaveConfig(configPath, cfg); err != nil {
 		log.Fatalf("❌ Failed to save config: %v", err)
 	}

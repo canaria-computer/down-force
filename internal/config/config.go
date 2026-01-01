@@ -9,17 +9,25 @@ import (
 	"os"
 	"strings"
 
+	"github.com/go-rod/rod/lib/devices"
 	"github.com/santhosh-tekuri/jsonschema/v5"
 	"gopkg.in/yaml.v3"
 )
 
-// EvidenceConfig represents the structure of evidence.yaml
+const (
+	// FilePermissions defines the permission bits for created files.
+	FilePermissions = 0600
+	// DirPermissions defines the permission bits for created directories.
+	DirPermissions = 0700
+)
+
+// EvidenceConfig represents the structure of evidence.yaml.
 type EvidenceConfig struct {
-	Version    string            `yaml:"version" json:"version"`
-	ReportID   string            `yaml:"report_id,omitempty" json:"report_id,omitempty"`
-	Target     TargetConfig      `yaml:"target" json:"target"`
+	Version    string           `yaml:"version" json:"version"`
+	ReportID   string           `yaml:"report_id,omitempty" json:"report_id,omitempty"`
+	Target     TargetConfig     `yaml:"target" json:"target"`
 	UserAgents []UserAgentConfig `yaml:"user_agents" json:"user_agents"`
-	Notes      string            `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Notes      string           `yaml:"notes,omitempty" json:"notes,omitempty"`
 }
 
 // TargetConfig represents target site information
@@ -30,12 +38,26 @@ type TargetConfig struct {
 	LegitimateDomain string `yaml:"legitimate_domain" json:"legitimate_domain"`
 }
 
-// UserAgentConfig represents a user agent configuration
+// ScreenConfig represents screen configuration compatible with devices.Screen
+type ScreenConfig struct {
+	DevicePixelRatio float64        `yaml:"device_pixel_ratio,omitempty" json:"device_pixel_ratio,omitempty"`
+	Horizontal       ScreenSizeConfig `yaml:"horizontal,omitempty" json:"horizontal,omitempty"`
+	Vertical         ScreenSizeConfig `yaml:"vertical,omitempty" json:"vertical,omitempty"`
+}
+
+// ScreenSizeConfig represents a screen size with width and height
+type ScreenSizeConfig struct {
+	Width  int `yaml:"width" json:"width"`
+	Height int `yaml:"height" json:"height"`
+}
+
+// UserAgentConfig represents a user agent configuration with device emulation support
 type UserAgentConfig struct {
-	Name            string `yaml:"name" json:"name"`
-	UserAgentString string `yaml:"user_agent_string,omitempty" json:"user_agent_string,omitempty"`
-	ViewportWidth   int    `yaml:"viewport_width,omitempty" json:"viewport_width,omitempty"`
-	ViewportHeight  int    `yaml:"viewport_height,omitempty" json:"viewport_height,omitempty"`
+	Name            string        `yaml:"name" json:"name"`
+	UserAgentString string        `yaml:"user_agent_string,omitempty" json:"user_agent_string,omitempty"`
+	AcceptLanguage  string        `yaml:"accept_language,omitempty" json:"accept_language,omitempty"`
+	Capabilities    []string      `yaml:"capabilities,omitempty" json:"capabilities,omitempty"`
+	Screen          *ScreenConfig `yaml:"screen,omitempty" json:"screen,omitempty"`
 }
 
 // ValidationError represents a single validation error
@@ -59,6 +81,38 @@ func (vr *ValidationResult) AddError(path, message string, value any) {
 		Message: message,
 		Value:   value,
 	})
+}
+
+// ToDeviceEmulation converts UserAgentConfig to devices.Device for CDP emulation
+func (ua *UserAgentConfig) ToDeviceEmulation() devices.Device {
+	dev := devices.Device{
+		Title:          ua.Name,
+		UserAgent:      ua.UserAgentString,
+		Capabilities:   ua.Capabilities,
+		AcceptLanguage: ua.AcceptLanguage,
+	}
+
+	if ua.Screen != nil {
+		dev.Screen = devices.Screen{
+			DevicePixelRatio: ua.Screen.DevicePixelRatio,
+		}
+		if ua.Screen.Horizontal.Width > 0 && ua.Screen.Horizontal.Height > 0 {
+			dev.Screen.Horizontal = devices.ScreenSize{
+				Width:  ua.Screen.Horizontal.Width,
+				Height: ua.Screen.Horizontal.Height,
+			}
+		}
+		if ua.Screen.Vertical.Width > 0 && ua.Screen.Vertical.Height > 0 {
+			dev.Screen.Vertical = devices.ScreenSize{
+				Width:  ua.Screen.Vertical.Width,
+				Height: ua.Screen.Vertical.Height,
+			}
+		}
+	}
+
+
+
+	return dev
 }
 
 // LoadConfig loads and parses an evidence.yaml file
@@ -87,7 +141,7 @@ func SaveConfig(path string, cfg *EvidenceConfig) error {
 	schemaLine := "# yaml-language-server: $schema=https://raw.githubusercontent.com/canaria-computer/down-force/main/schema/evidence.schema.json\n"
 	finalData := schemaLine + string(data)
 
-	if err := os.WriteFile(path, []byte(finalData), 0644); err != nil {
+	if err := os.WriteFile(path, []byte(finalData), FilePermissions); err != nil {
 		return fmt.Errorf("failed to write config file: %w", err)
 	}
 
@@ -226,7 +280,7 @@ func isValidDirectoryName(name string) bool {
 	return true
 }
 
-// CompleteConfig fills in missing UA strings from builtin profiles
+// CompleteConfig fills in missing device information from builtin profiles
 // Returns true if any modifications were made
 func CompleteConfig(cfg *EvidenceConfig) bool {
 	modified := false
@@ -234,29 +288,61 @@ func CompleteConfig(cfg *EvidenceConfig) bool {
 	for i := range cfg.UserAgents {
 		ua := &cfg.UserAgents[i]
 
-		// If user_agent_string is empty and name matches a builtin, fill it in
-		if ua.UserAgentString == "" {
-			if builtin := GetBuiltinUserAgent(ua.Name); builtin != nil {
-				ua.UserAgentString = builtin.UserAgentString
-				modified = true
-
-				// Also fill viewport if not set
-				if ua.ViewportWidth == 0 {
-					ua.ViewportWidth = builtin.ViewportWidth
-					modified = true
-				}
-				if ua.ViewportHeight == 0 {
-					ua.ViewportHeight = builtin.ViewportHeight
-					modified = true
-				}
-			}
+		// Check if name matches a builtin device
+		if builtinDevice := GetPresetDeviceByName(ua.Name); builtinDevice != nil {
+			modified = completeUserAgentFromDevice(ua, builtinDevice) || modified
 		}
 	}
 
 	return modified
 }
 
-// LoadAndCompleteConfig loads a config and completes missing UA strings
+// completeUserAgentFromDevice fills in device-specific fields from a preset device
+func completeUserAgentFromDevice(ua *UserAgentConfig, device *devices.Device) bool {
+	modified := false
+
+	// Set user agent string if empty
+	if ua.UserAgentString == "" {
+		ua.UserAgentString = device.UserAgent
+		modified = true
+	}
+
+	// Set accept language if empty
+	if ua.AcceptLanguage == "" && device.AcceptLanguage != "" {
+		ua.AcceptLanguage = device.AcceptLanguage
+		modified = true
+	}
+
+	// Set capabilities if empty
+	if len(ua.Capabilities) == 0 && len(device.Capabilities) > 0 {
+		ua.Capabilities = device.Capabilities
+		modified = true
+	}
+
+	// Set screen if empty
+	if ua.Screen == nil && (device.Screen.Horizontal.Width > 0 || device.Screen.Vertical.Width > 0) {
+		ua.Screen = &ScreenConfig{
+			DevicePixelRatio: device.Screen.DevicePixelRatio,
+		}
+		if device.Screen.Horizontal.Width > 0 {
+			ua.Screen.Horizontal = ScreenSizeConfig{
+				Width:  device.Screen.Horizontal.Width,
+				Height: device.Screen.Horizontal.Height,
+			}
+		}
+		if device.Screen.Vertical.Width > 0 {
+			ua.Screen.Vertical = ScreenSizeConfig{
+				Width:  device.Screen.Vertical.Width,
+				Height: device.Screen.Vertical.Height,
+			}
+		}
+		modified = true
+	}
+
+	return modified
+}
+
+// LoadAndCompleteConfig loads a config and completes missing device information
 func LoadAndCompleteConfig(path string) (*EvidenceConfig, bool, error) {
 	cfg, err := LoadConfig(path)
 	if err != nil {

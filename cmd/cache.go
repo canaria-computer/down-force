@@ -1,40 +1,38 @@
 /*
-Copyright © 2025 NAME HERE <EMAIL ADDRESS>
-
+Copyright © 2025 canaria-computer
 */
 package cmd
 
 import (
-	"fmt"
-
 	"github.com/spf13/cobra"
 )
 
 // cacheCmd represents the cache command
 var cacheCmd = &cobra.Command{
 	Use:   "cache",
-	Short: "A brief description of your command",
-	Long: `A longer description that spans multiple lines and likely contains examples
-and usage of using your command. For example:
+	Short: "Manage cached access information",
+	Long: `Manage the cached access information used during evidence collection.
 
-Cobra is a CLI library for Go that empowers applications.
-This application is a tool to generate the needed files
-to quickly create a Cobra application.`,
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Println("cache called")
-	},
+The cache stores your IP address, geographic location, ISP, and ASN information
+to avoid repeated API calls to IP information providers. Cache is valid for 6 hours.
+
+Available subcommands:
+  show    - Display current cached information
+  clear   - Remove cached information
+  refresh - Force refresh the cache with new data
+
+Examples:
+  # Show current cache
+  down-force cache show
+
+  # Clear cache
+  down-force cache clear
+
+  # Refresh cache
+  down-force cache refresh
+`,
 }
 
 func init() {
 	rootCmd.AddCommand(cacheCmd)
-
-	// Here you will define your flags and configuration settings.
-
-	// Cobra supports Persistent Flags which will work for this command
-	// and all subcommands, e.g.:
-	// cacheCmd.PersistentFlags().String("foo", "", "A help for foo")
-
-	// Cobra supports local flags which will only run when this command
-	// is called directly, e.g.:
-	// cacheCmd.Flags().BoolP("toggle", "t", false, "Help message for toggle")
 }

@@ -18,11 +18,21 @@ import (
 )
 
 const (
+	// CacheValidityDuration defines how long cached access info is valid.
 	CacheValidityDuration = 6 * time.Hour
-	CacheFileName         = "access_info_cache.json"
+	// CacheFileName is the name of the cache file.
+	CacheFileName = "access_info_cache.json"
+	// maxConcurrentProviders limits parallel API requests.
+	maxConcurrentProviders = 3
+	// providerTimeout is the timeout for individual provider requests.
+	providerTimeout = 10 * time.Second
+	// clientTimeout is the HTTP client timeout.
+	clientTimeout = 5 * time.Second
+	// filePermissions defines the permission bits for created files.
+	filePermissions = 0600
+	// dirPermissions defines the permission bits for created directories.
+	dirPermissions = 0700
 )
-
-// --- Data Structures ---
 
 // AccessInfo is the final, user-facing structure for access information.
 type AccessInfo struct {
@@ -62,8 +72,7 @@ type AccessInfoResult struct {
 	GeoInfo *GeoIPInfo
 }
 
-// --- Errors ---
-
+// InconsistentIPError indicates that different providers returned different IPs.
 type InconsistentIPError struct {
 	Message string
 	Results map[string]string
@@ -77,6 +86,7 @@ func (e *InconsistentIPError) Error() string {
 	return fmt.Sprintf("%s. Results: %s", e.Message, strings.Join(providers, ", "))
 }
 
+// apiError represents an error from an API provider.
 type apiError struct {
 	Provider string
 	Message  string
@@ -85,8 +95,6 @@ type apiError struct {
 func (e *apiError) Error() string {
 	return fmt.Sprintf("api error from %s: %s", e.Provider, e.Message)
 }
-
-// --- Public Functions ---
 
 // GetGeoIPInfo fetches GeoIP information for a specific IP.
 func GetGeoIPInfo(ip string) (*GeoIPInfo, error) {
@@ -127,14 +135,14 @@ func GetAccessInfo(forceRefresh bool) (*AccessInfo, error) {
 	return finalInfo, nil
 }
 
-// --- Cache Management ---
-
-func getCacheDir() string {
+// GetCacheDir returns the directory path for cache storage.
+func GetCacheDir() string {
 	return filepath.Join(os.TempDir(), "down-force-cache")
 }
 
-func getCachePath() string {
-	return filepath.Join(getCacheDir(), CacheFileName)
+// GetCachePath returns the full path to the cache file.
+func GetCachePath() string {
+	return filepath.Join(GetCacheDir(), CacheFileName)
 }
 
 func generateCacheKey() string {
@@ -144,7 +152,7 @@ func generateCacheKey() string {
 }
 
 func loadCache() (*CachedAccessInfo, bool) {
-	path := getCachePath()
+	path := GetCachePath()
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, false
@@ -163,8 +171,8 @@ func loadCache() (*CachedAccessInfo, bool) {
 }
 
 func saveCache(info *AccessInfo) error {
-	dir := getCacheDir()
-	if err := os.MkdirAll(dir, 0755); err != nil {
+	dir := GetCacheDir()
+	if err := os.MkdirAll(dir, dirPermissions); err != nil {
 		return err
 	}
 
@@ -181,10 +189,8 @@ func saveCache(info *AccessInfo) error {
 		return err
 	}
 
-	return os.WriteFile(getCachePath(), data, 0644)
+	return os.WriteFile(GetCachePath(), data, filePermissions)
 }
-
-// --- API Fetching and Verification ---
 
 func fetchAccessInfo() (*AccessInfoResult, error) {
 	result := &AccessInfoResult{}
@@ -234,9 +240,9 @@ func fetchIPFromMultipleSources(isIPv6 bool) (map[string]string, error) {
 	copy(providers, IPProviders)
 	sort.Slice(providers, func(i, j int) bool { return providers[i].Priority < providers[j].Priority })
 
-	maxConcurrent := min(3, len(providers))
+	maxConcurrent := min(maxConcurrentProviders, len(providers))
 	results := make(chan result, maxConcurrent)
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), providerTimeout)
 	defer cancel()
 
 	var wg sync.WaitGroup
@@ -293,7 +299,7 @@ func fetchIP(ctx context.Context, url string, needsCurlUA bool, parse func([]byt
 		req.Header.Set("User-Agent", "curl/7.88.1")
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: clientTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", err
@@ -315,7 +321,7 @@ func fetchGeoIPFromMultipleSources(ip string) (*GeoIPInfo, error) {
 	}
 
 	provider := GeoIPProviders[0] // Using the first one based on priority
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), providerTimeout)
 	defer cancel()
 
 	url := fmt.Sprintf(provider.URL, ip)
@@ -324,7 +330,7 @@ func fetchGeoIPFromMultipleSources(ip string) (*GeoIPInfo, error) {
 		return nil, err
 	}
 
-	client := &http.Client{Timeout: 5 * time.Second}
+	client := &http.Client{Timeout: clientTimeout}
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
@@ -363,11 +369,4 @@ func formatLocation(geo *GeoIPInfo) string {
 		return geo.Country
 	}
 	return "Unknown"
-}
-
-func min(a, b int) int {
-	if a < b {
-		return a
-	}
-	return b
 }

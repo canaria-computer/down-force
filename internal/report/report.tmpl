@@ -1,0 +1,72 @@
+# Phishing Report
+
+{{if .ReportID}}**Report ID:** {{.ReportID}}
+{{end}}**Created At:** {{.GeneratedAt}}
+
+---
+
+## Takedown Request
+
+Dear Abuse Team,
+
+I am reporting a phishing site that is impersonating  [{{.Brand}}]({{.LegitimateURL}}) in an attempt to steal credentials.
+Could you please review this case and take appropriate action?
+
+## Target Information
+
+- **Impersonated Brand:** {{.Brand}}
+- **Legitimate Domain:** {{.LegitimateDomain}}
+- **Legitimate URL:** {{.LegitimateURL}}
+- **Phishing URL:** {{.PhishingURL}}
+
+## Access Details
+
+- **Access From IPv4:** {{.AccessIPv4}}
+{{if .AccessIPv6}}- **Access From IPv6:** {{.AccessIPv6}}
+{{end}}- **Location:** {{.AccessLocation}}
+- **ASN / ISP:** {{.AccessASN}} / {{.AccessISP}}
+- **Timestamp:** {{.AccessTimestamp}}
+- **User Agents Tested:** {{if eq .UACount 1}}{{.SingleUA}}{{else}}{{.UACount}} different browsers{{end}}
+
+## Phishing Site Infrastructure
+
+### IP Addresses
+- **IPv4:** {{.PhishingIPv4}}
+{{if .PhishingIPv6}}- **IPv6:** {{.PhishingIPv6}}
+{{end}}
+### Hosting Information
+- **ASN:** {{.HostingASN}}
+- **ISP:** {{.HostingISP}}
+- **Country:** {{.HostingCountry}}
+
+{{if .RedirectChainDetails}}## Redirect Chain
+
+{{.RedirectChainDetails}}
+{{end}}
+
+## Evidence
+
+- **Screenshots:** {{.ScreenshotCount}} files captured
+{{if .HARCount}}- **HAR Files:** {{.HARCount}} network traces available
+{{end}}{{if .HTMLCount}}- **Initial HTML:** {{.HTMLCount}} source files preserved
+{{end}}
+All evidence files are included in this report package.
+
+
+{{if or .Notes (ne .UACount 1)}}
+## Notes
+
+{{if ne .UACount 1}}Testing was performed using multiple User-Agents.
+A representative screenshot is attached.
+Additional screenshots and evidence are available upon request.
+
+{{end}}{{.Notes}}
+{{end}}
+{{if .AbuseContactsList}}## Abuse Contacts
+
+{{.AbuseContactsList}}
+{{end}}
+---
+
+**Note:**
+Report ID: {{.ReportID}}

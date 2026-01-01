@@ -1,6 +1,7 @@
 package report
 
 import (
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -11,69 +12,8 @@ import (
 	"github.com/canaria-computer/down-force/internal/utils"
 )
 
-// ReportTemplate is the markdown template for the report
-const ReportTemplate = `# Phishing Report
-
-{{if .ReportID}}**Report ID:** {{.ReportID}}
-{{end}}**Created At:** {{.GeneratedAt}}
-
----
-
-## Takedown Request
-
-Dear Abuse Team,
-
-I am reporting a phishing site that is impersonating  [{{.Brand}}] ({{.LegitimateURL}}) in an attempt to steal credentials.
-Could you please review this case and take appropriate action?
-
-## Target Information
-
-- **Impersonated Brand:** {{.Brand}}
-- **Legitimate Domain:** {{.LegitimateDomain}}
-- **Legitimate URL:** {{.LegitimateURL}}
-- **Phishing URL:** {{.PhishingURL}}
-
-## Access Details
-
-- **Access From IPv4:** {{.AccessIPv4}}
-{{if .AccessIPv6}}- **Access From IPv6:** {{.AccessIPv6}}
-{{end}}- **Location:** {{.AccessLocation}}
-- **ASN / ISP:** {{.AccessASN}} / {{.AccessISP}}
-- **Timestamp:** {{.AccessTimestamp}}
-- **User Agents Tested:** {{.UACount}} different browsers
-
-## Phishing Site Infrastructure
-
-### IP Addresses
-- **IPv4:** {{.PhishingIPv4}}
-{{if .PhishingIPv6}}- **IPv6:** {{.PhishingIPv6}}
-{{end}}
-### Hosting Information
-- **ASN:** {{.HostingASN}}
-- **ISP:** {{.HostingISP}}
-- **Country:** {{.HostingCountry}}
-
-## Redirect Chain
-
-{{.RedirectChainDetails}}
-
-## Evidence
-
-- **Screenshots:** {{.ScreenshotCount}} files captured
-{{if .HARCount}}- **HAR Files:** {{.HARCount}} network traces available
-{{end}}{{if .HTMLCount}}- **Initial HTML:** {{.HTMLCount}} source files preserved
-{{end}}
-All evidence files are included in this report package.
-
-{{if .AbuseContactsList}}## Abuse Contacts
-
-{{.AbuseContactsList}}
-{{end}}
----
-
-**Note:**
-Report ID: {{.ReportID}}
-`
+//go:embed report.tmpl
+var reportTemplate string
 
 // ReportData holds the data for the report template
 type ReportData struct {
@@ -90,6 +30,7 @@ type ReportData struct {
 	AccessISP            string
 	AccessTimestamp      string
 	UACount              int
+	SingleUA             string
 	PhishingIPv4         string
 	PhishingIPv6         string
 	HostingASN           string
@@ -100,17 +41,17 @@ type ReportData struct {
 	HARCount             int
 	HTMLCount            int
 	AbuseContactsList    string
+	Notes                string
 }
 
 // Generate creates the Report.md file
 func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
-	// Format timestamp as "Local (Zone) / UTC (ISO 8601)"
 	now := time.Now()
-	localTime := now.Format("2006-01-02 15:04:05 (MST)")
+	localTime := now.Format(time.RFC3339)
 	utcTime := now.UTC().Format(time.RFC3339)
 	generatedAt := fmt.Sprintf("%s / %s", localTime, utcTime)
 
-	accessTimestamp := accessInfo.Timestamp.Format("2006-01-02 15:04:05 (MST)") + " / " + accessInfo.Timestamp.UTC().Format(time.RFC3339)
+	accessTimestamp := accessInfo.Timestamp.Format(time.RFC3339) + " / " + accessInfo.Timestamp.UTC().Format(time.RFC3339)
 
 	data := ReportData{
 		ReportID:             reportID,
@@ -126,6 +67,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 		AccessISP:            accessInfo.ISP,
 		AccessTimestamp:      accessTimestamp,
 		UACount:              len(cfg.UserAgents),
+		SingleUA:             "",
 		PhishingIPv4:         targetIPv4,
 		PhishingIPv6:         targetIPv6,
 		RedirectChainDetails: "", // Empty so it shows nothing (User requested to keep header but "don't display None")
@@ -133,6 +75,11 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 		HARCount:             0,
 		HTMLCount:            0,
 		AbuseContactsList:    "", // Empty, section will be hidden
+		Notes:                cfg.Notes,
+	}
+
+	if data.UACount == 1 {
+		data.SingleUA = cfg.UserAgents[0].UserAgentString
 	}
 
 	if targetGeo != nil {
@@ -153,7 +100,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 	}
 	defer f.Close()
 
-	tmpl, err := template.New("report").Parse(ReportTemplate)
+	tmpl, err := template.New("report").Parse(reportTemplate)
 	if err != nil {
 		return fmt.Errorf("failed to parse report template: %w", err)
 	}
