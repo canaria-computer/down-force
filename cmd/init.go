@@ -30,8 +30,11 @@ var initCmd = &cobra.Command{
 
 The generated file contains:
 - Target information (phishing URL, brand, legitimate domain)
-- User agent profiles for browser testing
+- Device profiles for browser testing (auto-configures User-Agent, screen, capabilities)
 - Optional notes section
+
+Device profiles are preset configurations that automatically fill in browser details.
+Use 'down-force devices' to view all available device profiles.
 
 Examples:
   # Generate default template as evidence.yaml
@@ -40,17 +43,22 @@ Examples:
   # Generate template with custom filename
   down-force init mycase.yaml
 
-  # Interactive mode - prompts for values
+  # Interactive mode - prompts for device selection
   down-force init --interactive
 
-  # Minimal template (single User Agent)
+  # Minimal template (single device: Google Pixel 7 Pro)
   down-force init --minimal
 
   # Output to stdout instead of file
   down-force init --stdout
 
-Available builtin User Agent profiles:
-` + formatBuiltinUAList(),
+Preset device profiles automatically configure:
+  - User-Agent strings
+  - Screen resolutions (vertical/horizontal)
+  - Device capabilities (touch, mobile, etc.)
+  - Accept-Language headers
+
+Run 'down-force devices' to see all available profiles.`,
 	Args: cobra.MaximumNArgs(1),
 	Run:  runInit,
 }
@@ -58,8 +66,8 @@ Available builtin User Agent profiles:
 func init() {
 	rootCmd.AddCommand(initCmd)
 
-	initCmd.Flags().BoolVarP(&initInteractive, "interactive", "i", false, "Interactive mode - prompts for values")
-	initCmd.Flags().BoolVarP(&initMinimal, "minimal", "m", false, "Generate minimal template (single UA)")
+	initCmd.Flags().BoolVarP(&initInteractive, "interactive", "i", false, "Interactive mode - prompts for device selection")
+	initCmd.Flags().BoolVarP(&initMinimal, "minimal", "m", false, "Generate minimal template (single device: Google Pixel 7 Pro)")
 	initCmd.Flags().BoolVarP(&initStdout, "stdout", "s", false, "Output to stdout instead of file")
 }
 
@@ -107,10 +115,10 @@ func runInit(cmd *cobra.Command, args []string) {
 		confirmForm := huh.NewForm(
 			huh.NewGroup(
 				huh.NewConfirm().
-					Title(fmt.Sprintf("⚠️  File %s already exists", filename)).
+					Title(fmt.Sprintf("File %s already exists", filename)).
 					Description("Do you want to overwrite it?").
-					Affirmative("✅ Yes, overwrite").
-					Negative("❌ No, cancel").
+					Affirmative("Yes, overwrite").
+					Negative("No, cancel").
 					Value(&overwrite),
 			),
 		).WithTheme(huh.ThemeDracula())
@@ -127,11 +135,11 @@ func runInit(cmd *cobra.Command, args []string) {
 	}
 
 	absPath, _ := filepath.Abs(filename)
-	log.Infof("✅ Created %s", absPath)
-	log.Info("📋 Next steps:")
-	log.Infof("   1. Edit %s with your target information", filename)
-	log.Infof("   2. Validate: down-force validate %s", filename)
-	log.Infof("   3. Run: `down-force lite -c %s` or `down-force lite run`", filename)
+	log.Infof("Created %s", absPath)
+	log.Info("Next steps:")
+	log.Infof("  1. Edit %s with your target information", filename)
+	log.Infof("  2. Validate: down-force validate %s", filename)
+	log.Infof("  3. Run: down-force lite -c %s", filename)
 }
 
 func runInteractiveForm() (config.TemplateOptions, error) {
@@ -139,74 +147,51 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 		IncludeComments: true,
 	}
 
-	// Get builtin UA names sorted by category
-	uaNames := config.GetBuiltinUserAgentNames()
-	sort.Slice(uaNames, func(i, j int) bool {
-		// Sort: Desktop first, then Mobile, then WebView
-		ua1 := config.GetBuiltinUserAgent(uaNames[i])
-		ua2 := config.GetBuiltinUserAgent(uaNames[j])
+	// Get builtin device names sorted
+	deviceNames := config.GetBuiltinUserAgentNames()
+	sort.Strings(deviceNames)
 
-		// Desktop before Mobile
-		if !ua1.Mobile && ua2.Mobile {
-			return true
-		}
-		if ua1.Mobile && !ua2.Mobile {
-			return false
-		}
-		// Alphabetical within category
-		return uaNames[i] < uaNames[j]
-	})
-
-	// Build UA options for multi-select with emoji indicators
-	uaOptions := make([]huh.Option[string], len(uaNames))
-	for i, name := range uaNames {
+	// Build device options for multi-select
+	deviceOptions := make([]huh.Option[string], len(deviceNames))
+	for i, name := range deviceNames {
 		ua := config.GetBuiltinUserAgent(name)
 
-		// Build label with emoji
-		var emoji string
-		if strings.Contains(name, "Webview") || strings.Contains(name, "LINE") {
-			emoji = "📱" // WebView
-		} else if ua.Mobile {
-			emoji = "📲" // Mobile
+		// Add device type indicator
+		var typeIndicator string
+		if ua.Mobile {
+			typeIndicator = "(Mobile)"
 		} else {
-			emoji = "🖥️" // Desktop
+			typeIndicator = "(Desktop)"
 		}
 
 		// Add default indicator
 		defaultMark := ""
 		if ua.DefaultEnabled {
-			defaultMark = " ⭐"
+			defaultMark = " [default]"
 		}
 
-		width := ua.Screen.Horizontal.Width
-		height := ua.Screen.Horizontal.Height
-		if ua.Mobile {
-			width = ua.Screen.Vertical.Width
-			height = ua.Screen.Vertical.Height
-		}
-
-		label := fmt.Sprintf("%s %s (%dx%d)%s", emoji, name, width, height, defaultMark)
-		uaOptions[i] = huh.NewOption(label, name)
+		label := fmt.Sprintf("%s %s%s", name, typeIndicator, defaultMark)
+		deviceOptions[i] = huh.NewOption(label, name)
 	}
 
-	// Default to opt-out UAs selected
-	selectedUAs := config.GetDefaultUserAgentNames()
+	// Default to opt-out devices
+	selectedDevices := config.GetDefaultUserAgentNames()
 
 	// Form: Target Information
 	form := huh.NewForm(
 		// Page 1: Welcome & Target URL
 		huh.NewGroup(
 			huh.NewNote().
-				Title("🎯 down-force init").
+				Title("down-force init").
 				Description("Create an evidence.yaml configuration file for phishing investigation.\n\n"+
 					"This wizard will guide you through setting up:\n"+
-					"  📍 Target phishing site information\n"+
-					"  🏢 Legitimate brand details\n"+
-					"  🌐 Browser profiles to test\n"+
-					"  📝 Optional notes"),
+					"  - Target phishing site information\n"+
+					"  - Device profiles for testing (auto-configured)\n"+
+					"  - Optional notes\n\n"+
+					"Tip: Use 'down-force devices' to view all available device profiles."),
 
 			huh.NewInput().
-				Title("🔗 Phishing URL").
+				Title("Phishing URL").
 				Description("Enter the URL of the phishing site to investigate").
 				Placeholder("https://suspicious-site.example.com/login").
 				Value(&opts.URL).
@@ -219,12 +204,12 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 					}
 					return nil
 				}),
-		).Title("🎯 Target Information"),
+		).Title("Target Information"),
 
 		// Page 2: Brand Information
 		huh.NewGroup(
 			huh.NewInput().
-				Title("🏢 Impersonated Brand").
+				Title("Impersonated Brand").
 				Description("What company or service is being impersonated?").
 				Placeholder("Example Bank").
 				Value(&opts.Brand).
@@ -236,7 +221,7 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 				}),
 
 			huh.NewInput().
-				Title("🌐 Legitimate Domain").
+				Title("Legitimate Domain").
 				Description("The official domain name of the impersonated brand").
 				Placeholder("example-bank.com").
 				Value(&opts.LegitimateDomain).
@@ -248,48 +233,49 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 				}),
 
 			huh.NewInput().
-				Title("🔗 Legitimate URL (optional)").
+				Title("Legitimate URL (optional)").
 				Description("The official login or relevant page URL").
 				Placeholder("https://example-bank.com/login").
 				Value(&opts.LegitimateURL),
-		).Title("🏢 Legitimate Site"),
+		).Title("Legitimate Site"),
 
-		// Page 3: User Agents
+		// Page 3: Device Profiles
 		huh.NewGroup(
 			huh.NewNote().
-				Title("🌐 Browser Profiles").
-				Description("Select which browser profiles to use for evidence collection.\n\n"+
-					"⭐ = Recommended (selected by default)\n"+
-					"🖥️ = Desktop  📲 = Mobile  📱 = WebView/App\n\n"+
-					"Use [Space] to toggle, [Enter] to confirm"),
+				Title("Device Profiles").
+				Description("Select device profiles for evidence collection.\n\n"+
+					"[default] = Selected by default\n"+
+					"(Mobile)/(Desktop) = Device type\n\n"+
+					"Configuration (User-Agent, screen, capabilities) is auto-filled on first run.\n"+
+					"Use [Space] to toggle, [Enter] to confirm."),
 
 			huh.NewMultiSelect[string]().
-				Title("Select User Agents").
-				Options(uaOptions...).
-				Value(&selectedUAs).
+				Title("Select Device Profiles").
+				Options(deviceOptions...).
+				Value(&selectedDevices).
 				Validate(func(selected []string) error {
 					if len(selected) == 0 {
-						return fmt.Errorf("At least one User Agent is required")
+						return fmt.Errorf("At least one device profile is required")
 					}
 					return nil
 				}),
-		).Title("🌐 Browser Profiles"),
+		).Title("Device Profiles"),
 
 		// Page 4: Optional Settings
 		huh.NewGroup(
 			huh.NewInput().
-				Title("🆔 Report ID (optional)").
+				Title("Report ID (optional)").
 				Description("An existing case ID for tracking (leave empty to auto-generate)").
 				Placeholder("CASE-2024-001").
 				Value(&opts.ReportID),
 
 			huh.NewText().
-				Title("📝 Notes (optional)").
+				Title("Notes (optional)").
 				Description("Additional information about this phishing case").
 				Placeholder("Enter any relevant notes here...\n\nExample:\n- Reported by: user@example.com\n- First seen: 2024-12-10").
 				CharLimit(1000).
 				Value(&opts.Notes),
-		).Title("📋 Additional Information"),
+		).Title("Additional Information"),
 	).WithTheme(huh.ThemeDracula())
 
 	err := form.Run()
@@ -297,32 +283,6 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 		return opts, err
 	}
 
-	opts.UserAgents = selectedUAs
+	opts.UserAgents = selectedDevices
 	return opts, nil
-}
-
-func formatBuiltinUAList() string {
-	names := config.GetBuiltinUserAgentNames()
-	sort.Strings(names)
-
-	var sb strings.Builder
-	for _, name := range names {
-		ua := config.GetBuiltinUserAgent(name)
-		mobileStr := "Desktop"
-		if ua.Mobile {
-			mobileStr = "Mobile"
-		}
-		defaultStr := ""
-		if ua.DefaultEnabled {
-			defaultStr = " [default]"
-		}
-		width := ua.Screen.Horizontal.Width
-		height := ua.Screen.Horizontal.Height
-		if ua.Mobile {
-			width = ua.Screen.Vertical.Width
-			height = ua.Screen.Vertical.Height
-		}
-		sb.WriteString(fmt.Sprintf("  - %s (%s, %dx%d)%s\n", name, mobileStr, width, height, defaultStr))
-	}
-	return sb.String()
 }
