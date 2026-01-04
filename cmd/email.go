@@ -33,6 +33,50 @@ var (
 	emailSendNoMessageID bool
 )
 
+// EmailMessage represents a complete email with headers and body.
+// It is the core data structure passed between message creation and output handlers.
+type EmailMessage struct {
+	// Headers contains the email headers (To, From, Subject, etc.)
+	Headers map[string]string
+
+	// Body contains the complete message body (MIME-encoded if multipart)
+	Body []byte
+
+	// MimeType indicates the content type (text/plain or multipart/alternative)
+	MimeType string
+
+	// HasAttachments indicates whether the message includes attachments
+	HasAttachments bool
+}
+
+// EmailBuilder defines the contract for email message composition.
+// External implementations handle payload assembly, MD processing, and attachments.
+type EmailBuilder interface {
+	// BuildMessage creates an EmailMessage from report data.
+	// Implementations handle:
+	// - Markdown file processing and HTML conversion
+	// - Attachment collection and encoding
+	// - Header assembly (To, From, Subject, etc.)
+	// - MIME payload construction
+	// - Security option application (HTML sanitization, etc.)
+	BuildMessage(reportDir string, opts BuildOptions) (*EmailMessage, error)
+}
+
+// BuildOptions contains options that affect message creation.
+type BuildOptions struct {
+	// PlainTextOnly suppresses HTML body generation
+	PlainTextOnly bool
+
+	// IgnoreTLSErrors indicates security configuration (for context, not for message building)
+	IgnoreTLSErrors bool
+
+	// AllowUnsafeHTML indicates if HTML should be sanitized
+	AllowUnsafeHTML bool
+
+	// SetMessageID determines whether to generate a Message-ID header
+	SetMessageID bool
+}
+
 // emailCmd represents the email command
 var emailCmd = &cobra.Command{
 	Use:   "email",
@@ -216,6 +260,177 @@ func init() {
 		"Skip Message-ID generation (let server assign)")
 }
 
+// BuildEmailMessage orchestrates the creation of an email message from a report.
+// It coordinates with an EmailBuilder implementation to construct the message,
+// then returns the complete EmailMessage ready for output.
+//
+// This function is responsible for:
+// - Orchestrating message creation
+// - Passing configuration and options to the builder
+// - Returning a complete, ready-to-use EmailMessage
+//
+// This function is NOT responsible for:
+// - Payload assembly details
+// - Markdown/attachment processing (delegated to builder)
+// - Output format specifics
+// - Transmission/storage mechanics
+func BuildEmailMessage(reportDir string, builder EmailBuilder, opts BuildOptions) (*EmailMessage, error) {
+	if reportDir == "" {
+		return nil, fmt.Errorf("report directory is required")
+	}
+	if builder == nil {
+		return nil, fmt.Errorf("email builder is required")
+	}
+
+	log.Debugf("Building email message from report: %s", reportDir)
+
+	// Delegate message construction to builder implementation
+	message, err := builder.BuildMessage(reportDir, opts)
+	if err != nil {
+		return nil, fmt.Errorf("failed to build email message: %w", err)
+	}
+
+	if message == nil {
+		return nil, fmt.Errorf("builder returned nil message")
+	}
+
+	log.Debugf("Email message built successfully (MIME: %s, Attachments: %v)",
+		message.MimeType, message.HasAttachments)
+
+	return message, nil
+}
+
+// saveEMLFile outputs an EmailMessage to an .eml file.
+// It is responsible for:
+// - Writing message to file system
+// - Formatting as RFC 5322 email
+// - Reporting file creation status
+//
+// It is NOT responsible for:
+// - Message creation/validation
+// - Header/payload assembly
+// - Output directory creation (caller's responsibility)
+func saveEMLFile(message *EmailMessage, outputDir string) (string, error) {
+	if message == nil {
+		return "", fmt.Errorf("email message is required")
+	}
+
+	filePath := filepath.Join(outputDir, "email.eml")
+
+	log.Infof("Saving email to file: %s", filePath)
+
+	// TODO: Implement RFC 5322 formatting and file writing
+	// - Format headers from message.Headers
+	// - Write message.Body
+	// - Handle file permissions
+
+	log.Warn(".eml file writing not yet implemented")
+	return filePath, nil
+}
+
+// uploadDraft uploads an EmailMessage to an IMAP Drafts folder.
+// It is responsible for:
+// - IMAP connection management
+// - Authentication and folder selection
+// - Message transmission to server
+// - Connection cleanup
+//
+// It is NOT responsible for:
+// - Message creation/validation
+// - Header/payload assembly
+// - TLS verification logic (delegates to connection layer)
+func uploadDraft(message *EmailMessage, cfg *appconfig.AppConfig) error {
+	if message == nil {
+		return fmt.Errorf("email message is required")
+	}
+	if cfg == nil {
+		return fmt.Errorf("config is required")
+	}
+
+	log.Infof("Uploading draft to IMAP server: %s", cfg.Email.IMAP.URI)
+
+	// TODO: Implement IMAP upload
+	// - Parse IMAP URI
+	// - Establish connection (respect cfg.Email.Security.IgnoreTLSErrors)
+	// - Authenticate
+	// - Select draft folder (cfg.Email.IMAP.DraftFolder)
+	// - Append message
+	// - Close connection
+
+	log.Warn("IMAP upload not yet implemented")
+	return nil
+}
+
+// previewEmailMessage displays an EmailMessage to the terminal.
+// It is responsible for:
+// - Formatting message for human readability
+// - Terminal output
+// - Sensitive data handling (e.g., not showing auth tokens)
+//
+// It is NOT responsible for:
+// - Message creation/validation
+// - RFC 5322 compliance
+// - File/network I/O
+func previewEmailMessage(message *EmailMessage) error {
+	if message == nil {
+		return fmt.Errorf("email message is required")
+	}
+
+	log.Infof("Displaying email preview")
+
+	// TODO: Implement preview formatting
+	// - Print headers in readable format
+	// - Display body (truncate if large)
+	// - Show attachment list
+	// - Format for terminal width
+
+	log.Warn("Preview formatting not yet implemented")
+	fmt.Println("\nEmail Headers:")
+	fmt.Println("(preview formatting not yet implemented)")
+	fmt.Println("\nEmail Body:")
+	fmt.Println("(preview formatting not yet implemented)")
+	return nil
+}
+
+// sendEmail transmits an EmailMessage via SMTP after user confirmation.
+// It is responsible for:
+// - User confirmation prompt
+// - SMTP connection management
+// - Authentication
+// - Message transmission
+// - Connection cleanup and error handling
+//
+// It is NOT responsible for:
+// - Message creation/validation
+// - Header/payload assembly
+// - TLS verification logic (delegates to connection layer)
+func sendEmail(message *EmailMessage, cfg *appconfig.AppConfig) error {
+	if message == nil {
+		return fmt.Errorf("email message is required")
+	}
+	if cfg == nil {
+		return fmt.Errorf("config is required")
+	}
+
+	log.Infof("Preparing to send email via SMTP: %s", cfg.Email.SMTP.URI)
+
+	// TODO: Implement user confirmation
+	// - Display message preview
+	// - Prompt for confirmation
+	// - Handle cancellation
+
+	// TODO: Implement SMTP send
+	// - Parse SMTP URI
+	// - Establish connection (respect cfg.Email.Security.IgnoreTLSErrors)
+	// - Authenticate
+	// - Send message
+	// - Handle delivery status
+	// - Close connection
+
+	log.Warn("SMTP send not yet implemented")
+	return nil
+}
+
 func runEmailDraft(cmd *cobra.Command, args []string) {
 	// Load application configuration
 	cfg := appconfig.GetConfig()
@@ -261,32 +476,41 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		log.Fatal("Error: Only one output mode can be specified (--upload, --export, or --preview)")
 	}
 
+	// Prepare build options
+	buildOpts := BuildOptions{
+		PlainTextOnly:   emailDraftPlainText,
+		IgnoreTLSErrors: effectiveIgnoreTLS,
+		AllowUnsafeHTML: effectiveAllowHTML,
+		SetMessageID:    false, // drafts don't need Message-ID
+	}
+
+	// TODO: Get EmailBuilder implementation
+	// For now, this is a placeholder - the builder will be injected or created here
+	// var builder EmailBuilder = NewEmailBuilder()  // To be implemented
+
+	// TODO: BuildEmailMessage call would go here
+	// message, err := BuildEmailMessage(reportDir, builder, buildOpts)
+
 	// Execute based on selected mode
 	if emailDraftUpload {
 		log.Info("Uploading draft to IMAP Drafts folder...")
-		log.Infof("TLS Error Handling: %v", effectiveIgnoreTLS)
-		// TODO: Implement IMAP upload with security settings
+		// TODO: Call uploadDraft(message, cfg)
 		log.Warn("IMAP upload not yet implemented")
 	} else if emailDraftExport {
 		log.Info("Exporting draft as .eml file...")
-		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		// TODO: Implement .eml export with HTML handling
+		// TODO: Call saveEMLFile(message, ".")
 		log.Warn(".eml export not yet implemented")
 	} else if emailDraftPreview {
 		log.Info("Displaying email preview...")
-		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		// TODO: Implement preview display with HTML handling
+		// TODO: Call previewEmailMessage(message)
 		log.Warn("Preview display not yet implemented")
-	}
-
-	if emailDraftPlainText {
-		log.Info("Generating plain-text only format")
 	}
 
 	fmt.Printf("\nReport directory: %s\n", reportDir)
 	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
 	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email draft functionality will be implemented here.")
+	fmt.Printf("Plain Text Only: %v\n", emailDraftPlainText)
+	fmt.Println("Email draft functionality ready for implementation.")
 }
 
 func runEmailSend(cmd *cobra.Command, args []string) {
@@ -313,19 +537,33 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 
 	log.Infof("Using report directory: %s", reportDir)
 
+	// Prepare build options
+	buildOpts := BuildOptions{
+		PlainTextOnly:   false,
+		IgnoreTLSErrors: effectiveIgnoreTLS,
+		AllowUnsafeHTML: effectiveAllowHTML,
+		SetMessageID:    !emailSendNoMessageID,
+	}
+
 	if emailSendNoMessageID {
 		log.Info("Message-ID generation disabled")
 	} else {
 		log.Info("Message-ID will be generated for tracking")
 	}
 
-	// TODO: Implement email send with confirmation and security settings
+	// TODO: Get EmailBuilder implementation
+	// var builder EmailBuilder = NewEmailBuilder()  // To be implemented
+
+	// TODO: BuildEmailMessage call would go here
+	// message, err := BuildEmailMessage(reportDir, builder, buildOpts)
+
+	// TODO: Call sendEmail(message, cfg)
 	log.Warn("Email send functionality not yet implemented")
 
 	fmt.Printf("\nReport directory: %s\n", reportDir)
 	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
 	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email send-with-confirm functionality will be implemented here.")
+	fmt.Println("Email send-with-confirm functionality ready for implementation.")
 }
 
 // getReportDirectory determines which report directory to use
