@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math/rand"
 	"os"
 	"path/filepath"
 	"strings"
@@ -331,8 +332,6 @@ func generateRandomString(length int) string {
 }
 
 // randomInt generates a random integer between min and max (exclusive)
-import "math/rand"
-
 func randomInt(min, max int) int {
 	return min + rand.Intn(max-min)
 }
