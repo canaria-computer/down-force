@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
+	"github.com/canaria-computer/down-force/internal/email"
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
@@ -261,32 +262,37 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		log.Fatal("Error: Only one output mode can be specified (--upload, --export, or --preview)")
 	}
 
+	// Determine email format
+	includeHTML := !emailDraftPlainText
+
+	// Build email message
+	msg, err := email.BuildEmailMessage(reportDir, includeHTML)
+	if err != nil {
+		log.Fatalf("Failed to build email message: %v", err)
+	}
+
 	// Execute based on selected mode
 	if emailDraftUpload {
 		log.Info("Uploading draft to IMAP Drafts folder...")
 		log.Infof("TLS Error Handling: %v", effectiveIgnoreTLS)
+		displayEmailPreview(msg)
 		// TODO: Implement IMAP upload with security settings
 		log.Warn("IMAP upload not yet implemented")
 	} else if emailDraftExport {
 		log.Info("Exporting draft as .eml file...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
+		displayEmailPreview(msg)
 		// TODO: Implement .eml export with HTML handling
 		log.Warn(".eml export not yet implemented")
 	} else if emailDraftPreview {
 		log.Info("Displaying email preview...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		// TODO: Implement preview display with HTML handling
-		log.Warn("Preview display not yet implemented")
+		displayEmailPreview(msg)
 	}
 
 	if emailDraftPlainText {
 		log.Info("Generating plain-text only format")
 	}
-
-	fmt.Printf("\nReport directory: %s\n", reportDir)
-	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
-	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email draft functionality will be implemented here.")
 }
 
 func runEmailSend(cmd *cobra.Command, args []string) {
@@ -319,13 +325,52 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 		log.Info("Message-ID will be generated for tracking")
 	}
 
+	// Build email message
+	msg, err := email.BuildEmailMessage(reportDir, true) // Always include HTML for send
+	if err != nil {
+		log.Fatalf("Failed to build email message: %v", err)
+	}
+
+	displayEmailPreview(msg)
+
 	// TODO: Implement email send with confirmation and security settings
 	log.Warn("Email send functionality not yet implemented")
+}
 
-	fmt.Printf("\nReport directory: %s\n", reportDir)
-	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
-	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email send-with-confirm functionality will be implemented here.")
+// displayEmailPreview displays a preview of the email message
+func displayEmailPreview(msg interface{}) {
+	// Extract message details if available
+	if m, ok := msg.(*email.Email); ok {
+		fmt.Println("\n" + strings.Repeat("=", 60))
+		fmt.Println("EMAIL PREVIEW")
+		fmt.Println(strings.Repeat("=", 60))
+		fmt.Printf("From: %s\n", m.From)
+		if len(m.To) > 0 {
+			fmt.Printf("To: %s\n", strings.Join(m.To, ", "))
+		} else {
+			fmt.Println("To: (not specified)")
+		}
+		if len(m.Cc) > 0 {
+			fmt.Printf("Cc: %s\n", strings.Join(m.Cc, ", "))
+		}
+		if len(m.Bcc) > 0 {
+			fmt.Printf("Bcc: %s\n", strings.Join(m.Bcc, ", "))
+		}
+		fmt.Printf("Subject: %s\n", m.Subject)
+		if len(m.Attachments) > 0 {
+			fmt.Printf("Attachments: %d file(s)\n", len(m.Attachments))
+			for _, att := range m.Attachments {
+				fmt.Printf("  - %s\n", att.Filename)
+			}
+		}
+		fmt.Println(strings.Repeat("-", 60))
+		if len(m.HTML) > 0 {
+			fmt.Printf("HTML Body (%d bytes)\n", len(m.HTML))
+		} else if len(m.Text) > 0 {
+			fmt.Printf("Text Body (%d bytes)\n", len(m.Text))
+		}
+		fmt.Println(strings.Repeat("=", 60))
+	}
 }
 
 // getReportDirectory determines which report directory to use
