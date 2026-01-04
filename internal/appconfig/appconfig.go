@@ -1,3 +1,6 @@
+/*
+Copyright © 2025 canaria-computer
+*/
 package appconfig
 
 import (
@@ -88,9 +91,10 @@ type ConsentConfig struct {
 }
 
 type EmailConfig struct {
-	IMAP     IMAPConfig `koanf:"imap"`
-	SMTP     SMTPConfig `koanf:"smtp"`
-	MimeType string     `koanf:"mime-type"`
+	IMAP              IMAPConfig `koanf:"imap"`
+	SMTP              SMTPConfig `koanf:"smtp"`
+	MimeType          string     `koanf:"mime_type"`
+	Security          SecurityConfig `koanf:"security"`
 }
 
 type IMAPConfig struct {
@@ -102,6 +106,21 @@ type IMAPConfig struct {
 type SMTPConfig struct {
 	URI    string `koanf:"uri"`
 	Secure string `koanf:"secure"`
+}
+
+// SecurityConfig contains security-related options for email operations
+type SecurityConfig struct {
+	// IgnoreTLSErrors allows SMTP/IMAP connections to proceed even if TLS verification fails.
+	// WARNING: This disables certificate validation and should only be used for testing with
+	// self-signed certificates or in development environments. Do NOT use in production.
+	// Default: false (TLS verification is enforced)
+	IgnoreTLSErrors bool `koanf:"ignore_tls_errors"`
+
+	// AllowUnsafeHTML permits the embedding of potentially unsafe HTML in Markdown-generated emails.
+	// WARNING: When enabled, user-supplied or untrusted HTML content may be embedded without sanitization,
+	// potentially leading to XSS attacks or malicious content injection. Only enable if you trust the source
+	// of the HTML content. Default: false (unsafe HTML is sanitized/escaped)
+	AllowUnsafeHTML bool `koanf:"allow_unsafe_html"`
 }
 
 var globalConfig *AppConfig
@@ -147,6 +166,10 @@ func DefaultConfig() *AppConfig {
 				// Defaults removed
 			},
 			MimeType: "text/plain",
+			Security: SecurityConfig{
+				IgnoreTLSErrors: false,  // TLS verification enforced by default
+				AllowUnsafeHTML: false,  // HTML sanitization enforced by default
+			},
 		},
 	}
 }
@@ -265,6 +288,14 @@ func ValidateConfig(cfg *AppConfig) []error {
 	validMimeTypes := map[string]bool{"text/plain": true, "multipart/alternative": true}
 	if !validMimeTypes[cfg.Email.MimeType] {
 		errs = append(errs, fmt.Errorf("email.mime-type must be one of: text/plain, multipart/alternative"))
+	}
+
+	// Warn about security options in production
+	if cfg.Email.Security.IgnoreTLSErrors {
+		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.ignore_tls_errors is enabled - TLS verification is disabled (development only)"))
+	}
+	if cfg.Email.Security.AllowUnsafeHTML {
+		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.allow_unsafe_html is enabled - unsafe HTML will be embedded without sanitization (untrusted content at risk)"))
 	}
 
 	return errs
