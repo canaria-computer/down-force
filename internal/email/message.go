@@ -14,12 +14,13 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	simplemail "github.com/xhit/go-simple-mail/v2"
+	mail "github.com/xhit/go-simple-mail/v2"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/renderer/html"
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
+	"gopkg.in/yaml.v3"
 )
 
 // EvidenceMetadata represents the metadata from evidence.json
@@ -37,7 +38,7 @@ type EvidenceScreenshot struct {
 
 // EvidenceData represents the parsed evidence.json structure
 type EvidenceData struct {
-	Metadata   EvidenceMetadata   `json:"metadata"`
+	Metadata   EvidenceMetadata     `json:"metadata"`
 	Screenshot []EvidenceScreenshot `json:"screenshots"`
 }
 
@@ -90,7 +91,7 @@ func MarkdownRenderer() goldmark.Markdown {
 //   - Warns if screenshots are not found in evidence.json
 //   - Warns if Report.md cannot be found
 //   - Logs Message-ID format for debugging
-func BuildEmailMessage(reportDir string, includeHTML bool) (*simplemail.Email, error) {
+func BuildEmailMessage(reportDir string, includeHTML bool) (*mail.Email, error) {
 	cfg := appconfig.GetConfig()
 
 	// Validate configuration
@@ -133,19 +134,15 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*simplemail.Email, e
 	}
 
 	// Create email message
-	m := simplemail.NewEmail()
+	m := mail.NewMSG()
 
 	// Set sender (From and Reply-To)
 	m.SetFrom(cfg.Reporter.Contact.Email)
 	if cfg.Reporter.Contact.Email != "" {
-		m.AddReplyTo(cfg.Reporter.Contact.Email)
+		m.SetReplyTo(cfg.Reporter.Contact.Email)
 	}
 
-	// Extract subject from Report.md (first heading)
-	subject := extractMarkdownTitle(reportContent)
-	if subject == "" {
-		subject = fmt.Sprintf("Phishing Report - %s", reportID)
-	}
+	subject := fmt.Sprintf("Phishing Report - %s", reportID)
 	m.SetSubject(subject)
 
 	// Generate Message-ID
@@ -163,12 +160,10 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*simplemail.Email, e
 			return nil, fmt.Errorf("failed to convert markdown to HTML: %w", err)
 		}
 
-		m.SetHTMLBody(htmlBuf.String())
-		// Also set plain text version (strip tags)
-		m.SetBodyString(string(stripHTMLTags(htmlBuf.Bytes())))
+		m.SetBody(mail.TextHTML, htmlBuf.String())
+		m.AddAlternative(mail.TextPlain, string(reportContent))
 	} else {
-		// Use plain text directly
-		m.SetBodyString(string(reportContent))
+		m.SetBody(mail.TextPlain, string(reportContent))
 	}
 
 	// Find and attach screenshot
@@ -176,7 +171,7 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*simplemail.Email, e
 	if err != nil {
 		log.Warnf("failed to find screenshot: %v", err)
 	} else if screenshot != "" {
-		if err := m.Attach(screenshot); err != nil {
+		if err := m.Attach(&mail.File{FilePath: screenshot}); err != nil {
 			log.Warnf("failed to attach screenshot: %v", err)
 		}
 	}
@@ -206,16 +201,21 @@ func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
 	}
 	defer evidenceYAMLFile.Close()
 
-	var yamlData EvidenceYAML
-	// Simple YAML parsing for user_agents order
-	// (In production, use gopkg.in/yaml.v3 for proper parsing)
 	yamlContent, err := io.ReadAll(evidenceYAMLFile)
 	if err != nil {
 		return "", fmt.Errorf("failed to read evidence.yaml: %w", err)
 	}
 
-	// Extract user_agents names from YAML in order
-	uaOrder := extractUserAgentsFromYAML(yamlContent)
+	var yamlData EvidenceYAML
+	if err := yaml.Unmarshal(yamlContent, &yamlData); err != nil {
+		return "", fmt.Errorf("failed to parse evidence.yaml: %w", err)
+	}
+
+	// Extract user_agents names from YAML
+	var uaOrder []string
+	for _, ua := range yamlData.UserAgents {
+		uaOrder = append(uaOrder, ua.Name)
+	}
 
 	// First, try to match the first user_agent name
 	if len(uaOrder) > 0 {
@@ -242,83 +242,6 @@ func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
 	}
 
 	return "", nil
-}
-
-// extractUserAgentsFromYAML extracts user_agents names from YAML content
-// This is a simplified parser. For production, use gopkg.in/yaml.v3
-func extractUserAgentsFromYAML(content []byte) []string {
-	var names []string
-	lines := strings.Split(string(content), "\n")
-	inUserAgents := false
-
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-
-		if trimmed == "user_agents:" {
-			inUserAgents = true
-			continue
-		}
-
-		if inUserAgents {
-			if strings.HasPrefix(trimmed, "- name:") {
-				// Extract name value
-				namePart := strings.TrimPrefix(trimmed, "- name:")
-				namePart = strings.TrimSpace(namePart)
-				namePart = strings.Trim(namePart, "\"'")
-				if namePart != "" {
-					names = append(names, namePart)
-				}
-			} else if !strings.HasPrefix(trimmed, "-") && trimmed != "" && !strings.HasPrefix(trimmed, "#") {
-				// End of user_agents section if we hit non-list content
-				if !strings.HasPrefix(trimmed, "user_agent_string:") &&
-					!strings.HasPrefix(trimmed, "screen:") &&
-					!strings.HasPrefix(trimmed, "accept_language:") &&
-					!strings.HasPrefix(trimmed, "capabilities:") {
-					inUserAgents = false
-				}
-			}
-		}
-	}
-
-	return names
-}
-
-// extractMarkdownTitle extracts the first heading from markdown content
-func extractMarkdownTitle(content []byte) string {
-	lines := strings.Split(string(content), "\n")
-	for _, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "#") {
-			// Remove markdown heading markers
-			title := strings.TrimPrefix(trimmed, "#")
-			title = strings.TrimSpace(title)
-			return title
-		}
-	}
-	return ""
-}
-
-// stripHTMLTags removes HTML tags from content
-func stripHTMLTags(htmlContent []byte) []byte {
-	content := string(htmlContent)
-	// Simple regex-free approach
-	var result strings.Builder
-	inTag := false
-
-	for _, char := range content {
-		switch char {
-		case '<':
-			inTag = true
-		case '>':
-			inTag = false
-		default:
-			if !inTag {
-				result.WriteRune(char)
-			}
-		}
-	}
-
-	return []byte(result.String())
 }
 
 // generateRandomString generates a random alphanumeric string
