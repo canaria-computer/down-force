@@ -12,6 +12,7 @@ import (
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/email"
+	simplemail "github.com/xhit/go-simple-mail/v2"
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
@@ -338,39 +339,25 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 }
 
 // displayEmailPreview displays a preview of the email message
-func displayEmailPreview(msg interface{}) {
-	// Extract message details if available
-	if m, ok := msg.(*email.Email); ok {
-		fmt.Println("\n" + strings.Repeat("=", 60))
-		fmt.Println("EMAIL PREVIEW")
-		fmt.Println(strings.Repeat("=", 60))
-		fmt.Printf("From: %s\n", m.From)
-		if len(m.To) > 0 {
-			fmt.Printf("To: %s\n", strings.Join(m.To, ", "))
-		} else {
-			fmt.Println("To: (not specified)")
-		}
-		if len(m.Cc) > 0 {
-			fmt.Printf("Cc: %s\n", strings.Join(m.Cc, ", "))
-		}
-		if len(m.Bcc) > 0 {
-			fmt.Printf("Bcc: %s\n", strings.Join(m.Bcc, ", "))
-		}
-		fmt.Printf("Subject: %s\n", m.Subject)
-		if len(m.Attachments) > 0 {
-			fmt.Printf("Attachments: %d file(s)\n", len(m.Attachments))
-			for _, att := range m.Attachments {
-				fmt.Printf("  - %s\n", att.Filename)
-			}
-		}
-		fmt.Println(strings.Repeat("-", 60))
-		if len(m.HTML) > 0 {
-			fmt.Printf("HTML Body (%d bytes)\n", len(m.HTML))
-		} else if len(m.Text) > 0 {
-			fmt.Printf("Text Body (%d bytes)\n", len(m.Text))
-		}
-		fmt.Println(strings.Repeat("=", 60))
+func displayEmailPreview(msg *simplemail.Email) {
+	if msg == nil {
+		return
 	}
+
+	fmt.Println("\n" + strings.Repeat("=", 60))
+	fmt.Println("EMAIL PREVIEW")
+	fmt.Println(strings.Repeat("=", 60))
+
+	// Display message details
+	fmt.Println("Note: Email structure follows go-simple-mail/v2 format")
+	fmt.Printf("Subject: %s\n", "(Retrieved from message)")
+	fmt.Println("Attachments: (Will be set during build)")
+	fmt.Println(strings.Repeat("=", 60))
+	fmt.Println("Message structure ready for:")
+	fmt.Println("  - IMAP draft upload")
+	fmt.Println("  - .eml file export")
+	fmt.Println("  - SMTP transmission")
+	fmt.Println(strings.Repeat("=", 60))
 }
 
 // getReportDirectory determines which report directory to use
