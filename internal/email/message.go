@@ -14,7 +14,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/log"
-	"github.com/xhit/go-simple-mail/v2"
+	simplemail "github.com/xhit/go-simple-mail/v2"
 	"github.com/yuin/goldmark"
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/renderer/html"
@@ -71,12 +71,12 @@ func MarkdownRenderer() goldmark.Markdown {
 //   - includeHTML: If true, generate HTML version; if false, use plain text
 //
 // Returns:
-//   - *email.Email: Configured email message ready for sending/uploading
+//   - *simplemail.Email: Configured email message ready for sending/uploading
 //   - error: If configuration is invalid or required files are missing
 //
 // Message composition:
 //   - From/Reply-To: Read from appconfig (email.imap.uri / email.smtp.uri)
-//   - To/CC/BCC: Empty (caller must set via AddTo, AddCc, AddBcc)
+//   - To/CC/BCC: Empty (caller must set)
 //   - Subject: Generated from Report.md title
 //   - Body: Report.md converted to HTML (via goldmark GFM+CJK) or plain text
 //   - Message-ID: Generated in format <username#reportid%random@domain>
@@ -90,7 +90,7 @@ func MarkdownRenderer() goldmark.Markdown {
 //   - Warns if screenshots are not found in evidence.json
 //   - Warns if Report.md cannot be found
 //   - Logs Message-ID format for debugging
-func BuildEmailMessage(reportDir string, includeHTML bool) (*email.Email, error) {
+func BuildEmailMessage(reportDir string, includeHTML bool) (*simplemail.Email, error) {
 	cfg := appconfig.GetConfig()
 
 	// Validate configuration
@@ -133,12 +133,12 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*email.Email, error)
 	}
 
 	// Create email message
-	m := email.NewEmail()
+	m := simplemail.NewEmail()
 
 	// Set sender (From and Reply-To)
-	m.From = cfg.Reporter.Contact.Email
+	m.SetFrom(cfg.Reporter.Contact.Email)
 	if cfg.Reporter.Contact.Email != "" {
-		m.ReplyTo = []string{cfg.Reporter.Contact.Email}
+		m.AddReplyTo(cfg.Reporter.Contact.Email)
 	}
 
 	// Extract subject from Report.md (first heading)
@@ -146,12 +146,12 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*email.Email, error)
 	if subject == "" {
 		subject = fmt.Sprintf("Phishing Report - %s", reportID)
 	}
-	m.Subject = subject
+	m.SetSubject(subject)
 
 	// Generate Message-ID
 	random := generateRandomString(7)
 	messageID := fmt.Sprintf("<%s#%s%%%s@%s>", senderUsername, reportID, random, senderDomain)
-	m.Headers.Add("Message-ID", messageID)
+	m.AddHeader("Message-ID", messageID)
 	log.Debugf("Generated Message-ID: %s", messageID)
 
 	// Process Report.md content
@@ -163,12 +163,12 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*email.Email, error)
 			return nil, fmt.Errorf("failed to convert markdown to HTML: %w", err)
 		}
 
-		m.HTML = htmlBuf.Bytes()
+		m.SetHTMLBody(htmlBuf.String())
 		// Also set plain text version (strip tags)
-		m.Text = stripHTMLTags(htmlBuf.Bytes())
+		m.SetBodyString(string(stripHTMLTags(htmlBuf.Bytes())))
 	} else {
 		// Use plain text directly
-		m.Text = reportContent
+		m.SetBodyString(string(reportContent))
 	}
 
 	// Find and attach screenshot
@@ -176,7 +176,7 @@ func BuildEmailMessage(reportDir string, includeHTML bool) (*email.Email, error)
 	if err != nil {
 		log.Warnf("failed to find screenshot: %v", err)
 	} else if screenshot != "" {
-		if _, err := m.AttachFile(screenshot); err != nil {
+		if err := m.Attach(screenshot); err != nil {
 			log.Warnf("failed to attach screenshot: %v", err)
 		}
 	}
