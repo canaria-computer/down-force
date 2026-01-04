@@ -91,10 +91,10 @@ type ConsentConfig struct {
 }
 
 type EmailConfig struct {
-	IMAP              IMAPConfig `koanf:"imap"`
-	SMTP              SMTPConfig `koanf:"smtp"`
-	MimeType          string     `koanf:"mime_type"`
-	Security          SecurityConfig `koanf:"security"`
+	IMAP     IMAPConfig     `koanf:"imap"`
+	SMTP     SMTPConfig     `koanf:"smtp"`
+	MimeType string         `koanf:"mime_type"`
+	Security SecurityConfig `koanf:"security"`
 }
 
 type IMAPConfig struct {
@@ -167,8 +167,8 @@ func DefaultConfig() *AppConfig {
 			},
 			MimeType: "text/plain",
 			Security: SecurityConfig{
-				IgnoreTLSErrors: false,  // TLS verification enforced by default
-				AllowUnsafeHTML: false,  // HTML sanitization enforced by default
+				IgnoreTLSErrors: false, // TLS verification enforced by default
+				AllowUnsafeHTML: false, // HTML sanitization enforced by default
 			},
 		},
 	}
@@ -209,22 +209,22 @@ func LoadConfig(configPath string) (*AppConfig, error) {
 		TransformFunc: func(key, value string) (string, interface{}) {
 			key = strings.ToLower(strings.TrimPrefix(key, EnvPrefix))
 			key = strings.Replace(key, "_", ".", -1)
-			
+
 			aliasMap := map[string]string{
-				"reporter.org":           "reporter.organization.name",
-				"reporter.org.domain":    "reporter.organization.domain",
-				"reporter.org.email":     "reporter.organization.email",
-				"reporter.email":         "reporter.contact.email",
-				"reporter.name":          "reporter.contact.name",
-				"reporter.phone":         "reporter.contact.phone",
-				"downforce.proxy.url":    "network.proxy.url",
-				"downforce.output.dir":   "output.default.directory",
+				"reporter.org":         "reporter.organization.name",
+				"reporter.org.domain":  "reporter.organization.domain",
+				"reporter.org.email":   "reporter.organization.email",
+				"reporter.email":       "reporter.contact.email",
+				"reporter.name":        "reporter.contact.name",
+				"reporter.phone":       "reporter.contact.phone",
+				"downforce.proxy.url":  "network.proxy.url",
+				"downforce.output.dir": "output.default.directory",
 			}
-			
+
 			if mappedKey, exists := aliasMap[key]; exists {
 				key = mappedKey
 			}
-			
+
 			return key, value
 		},
 	})
@@ -292,7 +292,7 @@ func ValidateConfig(cfg *AppConfig) []error {
 
 	// Warn about security options in production
 	if cfg.Email.Security.IgnoreTLSErrors {
-		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.ignore_tls_errors is enabled - TLS verification is disabled (development only)"))
+		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.ignore_tls_errors is enabled - TLS verification is disabled"))
 	}
 	if cfg.Email.Security.AllowUnsafeHTML {
 		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.allow_unsafe_html is enabled - unsafe HTML will be embedded without sanitization (untrusted content at risk)"))
