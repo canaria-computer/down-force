@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
+	"github.com/canaria-computer/down-force/internal/email"
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 )
@@ -39,15 +40,20 @@ var emailCmd = &cobra.Command{
 	Short: "Generate and send emails based on evidence reports",
 	Long: `Generate emails from evidence collection reports and send them via SMTP or export as .eml files.
 
-The email command creates properly formatted emails based on down-force evidence reports,
-including attachments, HTML/plain-text content, and proper headers.
+The email command generates a single email message from evidence reports and can:
+  1. Export as .eml file (--export) - save to disk
+  2. Upload to IMAP (--upload) - save to Drafts folder
+  3. Send via SMTP (send-with-confirm) - deliver directly
+
+All output methods use the same underlying message generation logic, ensuring
+consistent email formatting and content regardless of delivery method.
 
 By default, the command automatically selects the most recent report directory
 (report-* with the latest timestamp). Use --report to specify a different directory.
 
 Available subcommands:
-  draft              Create email drafts (upload to IMAP, export .eml, or preview)
-  send-with-confirm  Send email after user confirmation
+  draft              Create email from report (--export, --upload, --preview)
+  send-with-confirm  Generate and send email after user confirmation
 
 Security Options:
   --ignore-tls-errors   Disable TLS certificate verification (development only)
@@ -61,21 +67,21 @@ Examples:
   # Preview email draft from latest report
   down-force email draft --preview
 
-  # Upload draft to IMAP server with TLS verification disabled (dev only)
-  down-force email draft --upload --ignore-tls-errors
+  # Export as .eml file
+  down-force email draft --export
 
-  # Export draft as .eml file with unsafe HTML allowed (trusted source only)
-  down-force email draft --export --allow-unsafe-html
+  # Upload to IMAP Drafts folder
+  down-force email draft --upload
 
-  # Send email with confirmation prompt
+  # Send email via SMTP with confirmation
   down-force email send-with-confirm
 
   # Use specific report directory
-  down-force email draft --preview --report report-20240101-120000
+  down-force email draft --export --report report-20240101-120000
 
 Configuration Precedence:
   1. CLI flags (--ignore-tls-errors, --allow-unsafe-html)
-  2. Environment variables (DOWNFORCE_EMAIL_SECURITY_IGNORE_TLS_ERRORS, etc.)
+  2. Environment variables (DOWNFORCE_EMAIL_SECURITY_*)
   3. Configuration file (~/.config/down-force/config.yaml)
   4. Defaults (secure by default)`,
 	Run: func(cmd *cobra.Command, args []string) {
@@ -87,102 +93,90 @@ Configuration Precedence:
 var emailDraftCmd = &cobra.Command{
 	Use:   "draft",
 	Short: "Create email draft from evidence report",
-	Long: `Create an email draft based on the evidence collection report.
+	Long: `Create an email message from an evidence report.
 
-The draft command generates a properly formatted email with:
-  - Subject line based on phishing target information
-  - HTML and plain-text body with report summary
-  - Attachments (screenshots, HTML files, evidence data)
+The message is generated with:
+  - Subject line based on target information
+  - HTML and plain-text versions
+  - Attachments (screenshots, HTML snapshots)
   - Proper MIME encoding and headers
-  - Security headers (DKIM, SPF compatibility)
 
-Output modes:
-  --upload         Upload draft to IMAP server's Drafts folder
-  --export         Export as .eml file to current directory
-  --preview        Display email preview in terminal
-  --plain-text-only Generate plain-text only (no HTML)
+Output modes (choose one):
+  --export        Save as .eml file (RFC 2822 format) to current directory
+  --upload        Upload to IMAP server's Drafts folder (requires config)
+  --preview       Display email preview in terminal (default)
 
-If no mode is specified, --preview is used by default.
-
-The command automatically detects the latest report directory (report-*)
-in the current working directory. Use --report to specify a different report.
+Content options:
+  --plain-text-only  Generate plain-text only (no HTML version)
 
 Security Options:
-  --ignore-tls-errors   Skip TLS certificate verification (SMTP/IMAP)
-                        WARNING: Only use in development with self-signed certs
-  --allow-unsafe-html   Disable HTML sanitization in email body
-                        WARNING: Only use with trusted HTML sources
+  --ignore-tls-errors   Skip TLS verification for IMAP (development only)
+  --allow-unsafe-html   Disable HTML sanitization (trusted sources only)
 
 Examples:
-  # Preview draft from latest report
+  # Preview email from latest report
   down-force email draft
   down-force email draft --preview
+
+  # Save as .eml file to disk
+  down-force email draft --export
 
   # Upload to IMAP Drafts folder
   down-force email draft --upload
 
-  # Export as email.eml file
-  down-force email draft --export
+  # Export plain-text only
+  down-force email draft --export --plain-text-only
 
-  # Generate plain-text only email
-  down-force email draft --plain-text-only
-
-  # Use specific report directory
-  down-force email draft --preview --report report-20240101-120000
-
-  # Development: disable TLS verification for self-signed certificates
-  down-force email draft --upload --ignore-tls-errors
+  # Use specific report
+  down-force email draft --export --report report-20240101-120000
 
 Configuration:
-  IMAP/SMTP credentials configured via environment variables or config file.
-  Use 'down-force config email' to set up email credentials.`,
+  IMAP credentials needed for --upload. Set via:
+  - ~/.config/down-force/config.yaml
+  - DOWNFORCE_EMAIL_IMAP_URI environment variable`,
 	Run: runEmailDraft,
 }
 
 // emailSendCmd represents the send-with-confirm subcommand
 var emailSendCmd = &cobra.Command{
 	Use:   "send-with-confirm",
-	Short: "Send email after confirmation",
-	Long: `Generate email from evidence report and send it after user confirmation.
+	Short: "Generate and send email via SMTP after confirmation",
+	Long: `Generate an email message from a report and send it via SMTP.
 
 This command:
-  1. Generates the email from the evidence report
-  2. Displays a preview of the email content
-  3. Prompts for user confirmation
-  4. Sends the email via SMTP if confirmed
-  5. Optionally sets Message-ID header for tracking
+  1. Generates the email using the same logic as 'draft'
+  2. Displays a preview for review
+  3. Prompts for user confirmation before sending
+  4. Sends via SMTP if confirmed
 
-The Message-ID header is automatically generated by default for email tracking and threading.
-Use --no-set-message-id to skip Message-ID generation and let the mail server assign one.
+Message-ID Handling:
+  By default, a Message-ID is generated for email tracking and threading.
+  Use --no-set-message-id to skip and let the mail server assign one.
 
 Security Options:
-  --ignore-tls-errors   Disable TLS certificate verification (SMTP)
-                        WARNING: Only use in development with self-signed certs
-  --allow-unsafe-html   Disable HTML sanitization in email body
-                        WARNING: Only use with trusted HTML sources
+  --ignore-tls-errors   Skip TLS verification for SMTP (development only)
+  --allow-unsafe-html   Disable HTML sanitization (trusted sources only)
 
 Examples:
-  # Send email with confirmation (default behavior)
+  # Send with confirmation prompt
   down-force email send-with-confirm
 
-  # Send without setting Message-ID
+  # Send without Message-ID
   down-force email send-with-confirm --no-set-message-id
 
-  # Send from specific report directory
+  # From specific report
   down-force email send-with-confirm --report report-20240101-120000
 
-  # Development: disable TLS verification for self-signed certificates
-  down-force email send-with-confirm --ignore-tls-errors
-
 Configuration:
-  SMTP server settings must be configured before sending.
-  Use 'down-force config email' for SMTP setup.
+  SMTP server settings required:
+  - ~/.config/down-force/config.yaml
+  - DOWNFORCE_EMAIL_SMTP_URI environment variable
 
 Security:
-  - Passwords are never logged or displayed
-  - TLS/SSL encryption is enforced by default
-  - Confirmation prompt prevents accidental sends
-  - Message-ID prevents replay attacks (when enabled)`,
+  - Passwords never logged or displayed
+  - TLS encryption enforced by default
+  - User confirmation required before send
+  - Message-ID prevents replay when enabled`,
 	Run: runEmailSend,
 }
 
@@ -205,11 +199,11 @@ func init() {
 	emailDraftCmd.Flags().BoolVar(&emailDraftUpload, "upload", false,
 		"Upload draft to IMAP Drafts folder")
 	emailDraftCmd.Flags().BoolVar(&emailDraftExport, "export", false,
-		"Export draft as .eml file")
+		"Export draft as .eml file to current directory")
 	emailDraftCmd.Flags().BoolVar(&emailDraftPreview, "preview", false,
 		"Display email preview in terminal (default if no mode specified)")
 	emailDraftCmd.Flags().BoolVar(&emailDraftPlainText, "plain-text-only", false,
-		"Generate plain-text only email (no HTML)")
+		"Generate plain-text only email (no HTML version)")
 
 	// Send subcommand flags
 	emailSendCmd.Flags().BoolVar(&emailSendNoMessageID, "no-set-message-id", false,
@@ -261,32 +255,35 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		log.Fatal("Error: Only one output mode can be specified (--upload, --export, or --preview)")
 	}
 
-	// Execute based on selected mode
-	if emailDraftUpload {
-		log.Info("Uploading draft to IMAP Drafts folder...")
-		log.Infof("TLS Error Handling: %v", effectiveIgnoreTLS)
-		// TODO: Implement IMAP upload with security settings
-		log.Warn("IMAP upload not yet implemented")
-	} else if emailDraftExport {
-		log.Info("Exporting draft as .eml file...")
-		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		// TODO: Implement .eml export with HTML handling
-		log.Warn(".eml export not yet implemented")
+	// Configure message generation
+	msgConfig := &email.EmailMessageConfig{
+		From:            cfg.Email.IMAP.URI, // TODO: parse From address from config
+		To:              "",                  // TODO: determine recipient
+		PlainTextOnly:   emailDraftPlainText,
+		NoSetMessageID:  true,                // drafts don't need Message-ID by default
+		AllowUnsafeHTML: effectiveAllowHTML,
+	}
+
+	// Generate email message
+	msg, err := email.BuildEmailMessage(reportDir, msgConfig)
+	if err != nil {
+		log.Fatalf("Failed to generate email message: %v", err)
+	}
+
+	// Output based on selected mode
+	if emailDraftExport {
+		if err := exportEmailAsEML(msg); err != nil {
+			log.Fatalf("Failed to export email: %v", err)
+		}
+	} else if emailDraftUpload {
+		if err := uploadEmailDraft(msg, reportDir, effectiveIgnoreTLS); err != nil {
+			log.Fatalf("Failed to upload draft: %v", err)
+		}
 	} else if emailDraftPreview {
-		log.Info("Displaying email preview...")
-		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		// TODO: Implement preview display with HTML handling
-		log.Warn("Preview display not yet implemented")
+		if err := previewEmailMessage(msg); err != nil {
+			log.Fatalf("Failed to display preview: %v", err)
+		}
 	}
-
-	if emailDraftPlainText {
-		log.Info("Generating plain-text only format")
-	}
-
-	fmt.Printf("\nReport directory: %s\n", reportDir)
-	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
-	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email draft functionality will be implemented here.")
 }
 
 func runEmailSend(cmd *cobra.Command, args []string) {
@@ -313,19 +310,117 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 
 	log.Infof("Using report directory: %s", reportDir)
 
-	if emailSendNoMessageID {
-		log.Info("Message-ID generation disabled")
-	} else {
-		log.Info("Message-ID will be generated for tracking")
+	// Configure message generation
+	msgConfig := &email.EmailMessageConfig{
+		From:            cfg.Email.IMAP.URI, // TODO: parse From address from config
+		To:              "",                  // TODO: determine recipient
+		PlainTextOnly:   false,
+		NoSetMessageID:  emailSendNoMessageID,
+		AllowUnsafeHTML: effectiveAllowHTML,
 	}
 
-	// TODO: Implement email send with confirmation and security settings
-	log.Warn("Email send functionality not yet implemented")
+	// Generate email message
+	msg, err := email.BuildEmailMessage(reportDir, msgConfig)
+	if err != nil {
+		log.Fatalf("Failed to generate email message: %v", err)
+	}
 
-	fmt.Printf("\nReport directory: %s\n", reportDir)
-	fmt.Printf("Ignore TLS Errors: %v\n", effectiveIgnoreTLS)
-	fmt.Printf("Allow Unsafe HTML: %v\n", effectiveAllowHTML)
-	fmt.Println("Email send-with-confirm functionality will be implemented here.")
+	// Send with confirmation
+	if err := sendEmailWithConfirm(msg, reportDir, effectiveIgnoreTLS); err != nil {
+		log.Fatalf("Failed to send email: %v", err)
+	}
+}
+
+// exportEmailAsEML exports the generated message as an .eml file
+// This method handles file I/O for the --export flag
+func exportEmailAsEML(msg *email.Message) error {
+	// Generate default filename with timestamp
+	filename := fmt.Sprintf("evidence-report-%d.eml", time.Now().Unix())
+
+	log.Infof("Exporting email to %s", filename)
+
+	if err := msg.ExportAsEMLFile(filename); err != nil {
+		return err
+	}
+
+	log.Infof("Email exported successfully to %s", filename)
+	return nil
+}
+
+// uploadEmailDraft uploads the generated message to IMAP Drafts folder
+// This method handles IMAP protocol for the --upload flag
+func uploadEmailDraft(msg *email.Message, reportDir string, ignoreTLSErrors bool) error {
+	log.Info("Uploading draft to IMAP Drafts folder...")
+	log.Infof("TLS verification: %v", !ignoreTLSErrors)
+
+	// TODO: Implement IMAP connection and upload
+	// 1. Connect to IMAP server using config credentials
+	// 2. Select Drafts folder
+	// 3. Append message using msg.SerializeToEML()
+	// 4. Handle TLS certificate verification based on ignoreTLSErrors flag
+
+	log.Warn("IMAP upload not yet implemented")
+	return fmt.Errorf("IMAP upload functionality not yet implemented")
+}
+
+// previewEmailMessage displays the generated message in the terminal
+// This method handles terminal output for the --preview flag
+func previewEmailMessage(msg *email.Message) error {
+	log.Info("Displaying email preview...")
+
+	// TODO: Implement terminal preview
+	// Display email headers and formatted content
+
+	fmt.Println("\n" + strings.Repeat("=", 60))
+	fmt.Println("EMAIL PREVIEW")
+	fmt.Println(strings.Repeat("=", 60))
+	fmt.Printf("From: %s\n", msg.From)
+	fmt.Printf("To: %s\n", msg.To)
+	fmt.Printf("Subject: %s\n", msg.Subject)
+	fmt.Printf("Date: %s\n", msg.Date.Format(time.RFC1123Z))
+	if msg.MessageID != "" {
+		fmt.Printf("Message-ID: %s\n", msg.MessageID)
+	}
+	fmt.Printf("Content-Type: %s\n", msg.ContentType)
+	fmt.Println(strings.Repeat("-", 60))
+
+	if msg.HTML != "" {
+		fmt.Println("[HTML VERSION]")
+		fmt.Println(msg.HTML)
+		fmt.Println()
+	}
+
+	if msg.PlainText != "" {
+		fmt.Println("[PLAIN TEXT VERSION]")
+		fmt.Println(msg.PlainText)
+	}
+
+	if len(msg.Attachments) > 0 {
+		fmt.Println("\n[ATTACHMENTS]")
+		for _, att := range msg.Attachments {
+			fmt.Printf("  - %s (%s, %d bytes)\n", att.Filename, att.MimeType, len(att.Data))
+		}
+	}
+
+	fmt.Println(strings.Repeat("=", 60))
+	return nil
+}
+
+// sendEmailWithConfirm sends the generated message via SMTP after user confirmation
+// This method handles SMTP protocol and user interaction for send-with-confirm
+func sendEmailWithConfirm(msg *email.Message, reportDir string, ignoreTLSErrors bool) error {
+	log.Info("Email ready to send. Please review the message.")
+	log.Infof("TLS verification: %v", !ignoreTLSErrors)
+
+	// TODO: Implement user confirmation prompt
+	// 1. Display email preview
+	// 2. Prompt user for confirmation
+	// 3. Connect to SMTP server
+	// 4. Send message using msg.SerializeToEML()
+	// 5. Handle TLS certificate verification
+
+	log.Warn("SMTP send functionality not yet implemented")
+	return fmt.Errorf("SMTP send functionality not yet implemented")
 }
 
 // getReportDirectory determines which report directory to use
@@ -389,3 +484,6 @@ func hasAnyFile(dirPath string) (bool, error) {
 
 	return fileFound, err
 }
+
+// Helper for time package
+import "time"
