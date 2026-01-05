@@ -5,7 +5,6 @@ package email
 
 import (
 	"bytes"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math/rand"
@@ -23,23 +22,17 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// EvidenceMetadata represents the metadata from evidence.json
+// EvidenceMetadata represents the metadata from evidence.yaml
 type EvidenceMetadata struct {
-	ReportID string `json:"report_id"`
-	Version  string `json:"version"`
+	ReportID string `json:"report_id" yaml:"report_id"`
+	Version  string `json:"version" yaml:"version"`
 }
 
-// EvidenceScreenshot represents a screenshot from evidence.json
+// EvidenceScreenshot represents a screenshot from evidence.yaml
 type EvidenceScreenshot struct {
-	UserAgent string `json:"user_agent"`
-	Filename  string `json:"filename"`
-	URL       string `json:"url"`
-}
-
-// EvidenceData represents the parsed evidence.json structure
-type EvidenceData struct {
-	Metadata   EvidenceMetadata     `json:"metadata"`
-	Screenshot []EvidenceScreenshot `json:"screenshots"`
+	UserAgent string `json:"user_agent" yaml:"user_agent"`
+	Filename  string `json:"filename" yaml:"filename"`
+	URL       string `json:"url" yaml:"url"`
 }
 
 // UserAgentConfig represents a user agent from evidence.yaml
@@ -47,9 +40,12 @@ type UserAgentConfig struct {
 	Name string `yaml:"name"`
 }
 
-// EvidenceYAML represents the structure of evidence.yaml
-type EvidenceYAML struct {
-	UserAgents []UserAgentConfig `yaml:"user_agents"`
+// EvidenceData represents the parsed evidence.yaml structure
+type EvidenceData struct {
+	ReportID   string               `yaml:"report_id"`
+	Metadata   EvidenceMetadata     `json:"metadata" yaml:"metadata"`
+	Screenshot []EvidenceScreenshot `json:"screenshots" yaml:"screenshots"`
+	UserAgents []UserAgentConfig    `yaml:"user_agents"`
 }
 
 // MarkdownRenderer converts markdown to HTML using goldmark with GFM + CJK support
@@ -66,63 +62,48 @@ func MarkdownRenderer() goldmark.Markdown {
 }
 
 // BuildEmailMessage creates an email.Message from an evidence report
-//
-// Parameters:
-//   - reportDir: Path to the report directory (e.g., "report-XXXXX/")
-//   - includeHTML: If true, generate HTML version; if false, use plain text
-//
-// Returns:
-//   - *simplemail.Email: Configured email message ready for sending/uploading
-//   - error: If configuration is invalid or required files are missing
-//
-// Message composition:
-//   - From/Reply-To: Read from appconfig (email.imap.uri / email.smtp.uri)
-//   - To/CC/BCC: Empty (caller must set)
-//   - Subject: Generated from Report.md title
-//   - Body: Report.md converted to HTML (via goldmark GFM+CJK) or plain text
-//   - Message-ID: Generated in format <username#reportid%random@domain>
-//   - Attachments: First matching screenshot from evidence.yaml user_agents
-//
-// Security:
-//   - HTML generation respects appconfig.Email.Security.AllowUnsafeHTML
-//   - TLS errors are handled per appconfig.Email.Security.IgnoreTLSErrors
-//
-// Logging:
-//   - Warns if screenshots are not found in evidence.json
-//   - Warns if Report.md cannot be found
-//   - Logs Message-ID format for debugging
-func BuildEmailMessage(reportDir string, includeHTML bool) (*mail.Email, error) {
+func BuildEmailMessage(reportDir string, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
 	cfg := appconfig.GetConfig()
 
+	// Default values for Message-ID generation
+	senderUsername := "user"
+	senderDomain := "example.com"
+
 	// Validate configuration
-	if cfg.Reporter.Contact.Email == "" {
+	if cfg.Reporter.Contact.Email != "" {
+		// Parse sender email for Message-ID generation
+		senderParts := strings.Split(cfg.Reporter.Contact.Email, "@")
+		if len(senderParts) == 2 {
+			senderUsername = senderParts[0]
+			senderDomain = senderParts[1]
+		} else if !allowEmptySender {
+			return nil, fmt.Errorf("invalid sender email format: %s", cfg.Reporter.Contact.Email)
+		}
+	} else if !allowEmptySender {
 		return nil, fmt.Errorf("sender email not configured in appconfig.Reporter.Contact.Email")
 	}
 
-	// Parse sender email for Message-ID generation
-	senderParts := strings.Split(cfg.Reporter.Contact.Email, "@")
-	if len(senderParts) != 2 {
-		return nil, fmt.Errorf("invalid sender email format: %s", cfg.Reporter.Contact.Email)
-	}
-	senderUsername := senderParts[0]
-	senderDomain := senderParts[1]
-
-	// Read evidence.json for report ID and screenshots
-	evidencePath := filepath.Join(reportDir, "evidence.json")
+	// Read evidence.snapshot.yaml for report ID and screenshots
+	evidencePath := filepath.Join(reportDir, "evidence.snapshot.yaml")
 	evidenceFile, err := os.Open(evidencePath)
 	if err != nil {
-		return nil, fmt.Errorf("failed to open evidence.json: %w", err)
+		return nil, fmt.Errorf("failed to open evidence.snapshot.yaml: %w", err)
 	}
 	defer evidenceFile.Close()
 
-	var evidenceData EvidenceData
-	if err := json.NewDecoder(evidenceFile).Decode(&evidenceData); err != nil {
-		return nil, fmt.Errorf("failed to parse evidence.json: %w", err)
+	evidenceContent, err := io.ReadAll(evidenceFile)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read evidence.snapshot.yaml: %w", err)
 	}
 
-	reportID := evidenceData.Metadata.ReportID
+	var evidenceData EvidenceData
+	if err := yaml.Unmarshal(evidenceContent, &evidenceData); err != nil {
+		return nil, fmt.Errorf("failed to parse evidence.snapshot.yaml: %w", err)
+	}
+
+	reportID := evidenceData.ReportID
 	if reportID == "" {
-		return nil, fmt.Errorf("report_id not found in evidence.json")
+		return nil, fmt.Errorf("report_id not found in evidence.snapshot.yaml")
 	}
 
 	// Read Report.md
@@ -187,33 +168,9 @@ func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
 		return "", nil
 	}
 
-	// Read evidence.yaml to get user_agents order
-	evidenceYAMLPath := filepath.Join(reportDir, "evidence.yaml")
-	evidenceYAMLFile, err := os.Open(evidenceYAMLPath)
-	if err != nil {
-		// If evidence.yaml not available, use first screenshot from evidence.json
-		screenshotPath := filepath.Join(reportDir, evidence.Screenshot[0].UserAgent, evidence.Screenshot[0].Filename)
-		if _, err := os.Stat(screenshotPath); err == nil {
-			log.Debugf("Using screenshot: %s", screenshotPath)
-			return screenshotPath, nil
-		}
-		return "", nil
-	}
-	defer evidenceYAMLFile.Close()
-
-	yamlContent, err := io.ReadAll(evidenceYAMLFile)
-	if err != nil {
-		return "", fmt.Errorf("failed to read evidence.yaml: %w", err)
-	}
-
-	var yamlData EvidenceYAML
-	if err := yaml.Unmarshal(yamlContent, &yamlData); err != nil {
-		return "", fmt.Errorf("failed to parse evidence.yaml: %w", err)
-	}
-
-	// Extract user_agents names from YAML
+	// Use UserAgents from evidence data
 	var uaOrder []string
-	for _, ua := range yamlData.UserAgents {
+	for _, ua := range evidence.UserAgents {
 		uaOrder = append(uaOrder, ua.Name)
 	}
 

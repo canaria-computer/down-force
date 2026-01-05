@@ -12,9 +12,9 @@ import (
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/email"
-	simplemail "github.com/xhit/go-simple-mail/v2"
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
+	mail "github.com/xhit/go-simple-mail/v2"
 )
 
 var (
@@ -267,7 +267,7 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 	includeHTML := !emailDraftPlainText
 
 	// Build email message
-	msg, err := email.BuildEmailMessage(reportDir, includeHTML)
+	msg, err := email.BuildEmailMessage(reportDir, includeHTML, emailDraftExport)
 	if err != nil {
 		log.Fatalf("Failed to build email message: %v", err)
 	}
@@ -283,8 +283,9 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		log.Info("Exporting draft as .eml file...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
 		displayEmailPreview(msg)
-		// TODO: Implement .eml export with HTML handling
-		log.Warn(".eml export not yet implemented")
+		if err := saveEmlFile(msg, reportDir); err != nil {
+			log.Error("Failed to save .eml file: %v", err)
+		}
 	} else if emailDraftPreview {
 		log.Info("Displaying email preview...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
@@ -294,6 +295,20 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 	if emailDraftPlainText {
 		log.Info("Generating plain-text only format")
 	}
+}
+
+func saveEmlFile(msg *mail.Email, reportDir string) error {
+	emlPath := filepath.Join(reportDir, "report.eml")
+	err := os.WriteFile(emlPath, []byte(msg.GetMessage()), 0600)
+	if err != nil {
+		return err
+	}
+	log.Info("Draft saved to: " + emlPath)
+	return nil
+}
+
+func displayEmailPreview(msg *mail.Email) {
+	fmt.Printf("---\n%s---\n", msg.GetMessage())
 }
 
 func runEmailSend(cmd *cobra.Command, args []string) {
@@ -326,38 +341,18 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 		log.Info("Message-ID will be generated for tracking")
 	}
 
+	// Determine email format (CLI flag overrides config)
+	includeHTML := cfg.Email.MimeType == "multipart/alternative"
+
 	// Build email message
-	msg, err := email.BuildEmailMessage(reportDir, true) // Always include HTML for send
+	msg, err := email.BuildEmailMessage(reportDir, includeHTML, false)
+	fmt.Println(msg.GetMessage())
 	if err != nil {
 		log.Fatalf("Failed to build email message: %v", err)
 	}
 
-	displayEmailPreview(msg)
-
 	// TODO: Implement email send with confirmation and security settings
 	log.Warn("Email send functionality not yet implemented")
-}
-
-// displayEmailPreview displays a preview of the email message
-func displayEmailPreview(msg *simplemail.Email) {
-	if msg == nil {
-		return
-	}
-
-	fmt.Println("\n" + strings.Repeat("=", 60))
-	fmt.Println("EMAIL PREVIEW")
-	fmt.Println(strings.Repeat("=", 60))
-
-	// Display message details
-	fmt.Println("Note: Email structure follows go-simple-mail/v2 format")
-	fmt.Printf("Subject: %s\n", "(Retrieved from message)")
-	fmt.Println("Attachments: (Will be set during build)")
-	fmt.Println(strings.Repeat("=", 60))
-	fmt.Println("Message structure ready for:")
-	fmt.Println("  - IMAP draft upload")
-	fmt.Println("  - .eml file export")
-	fmt.Println("  - SMTP transmission")
-	fmt.Println(strings.Repeat("=", 60))
 }
 
 // getReportDirectory determines which report directory to use
