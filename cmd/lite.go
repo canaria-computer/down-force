@@ -641,7 +641,7 @@ func isPublicIP(addr netip.Addr) bool {
 	}
 	// IPv4: check for reserved ranges
 	if addr.Is4() {
-		return addr.IsUnspecified() == false
+		return !addr.IsUnspecified()
 	}
 	// IPv6: check for global unicast
 	if addr.Is6() {
