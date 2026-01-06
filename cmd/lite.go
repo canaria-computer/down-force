@@ -438,7 +438,12 @@ func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir s
 	if err != nil {
 		return fmt.Errorf("failed to create file: %w", err)
 	}
-	defer file.Close()
+
+	defer func() {
+		if cerr := file.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
 
 	encoder := &png.Encoder{
 		CompressionLevel: png.BestCompression,
