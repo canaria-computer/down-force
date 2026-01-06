@@ -82,7 +82,9 @@ Configuration Precedence:
   3. Configuration file (~/.config/down-force/config.yaml)
   4. Defaults (secure by default)`,
 	Run: func(cmd *cobra.Command, args []string) {
-		cmd.Help()
+		if err := cmd.Help(); err != nil {
+			log.Fatal("Failed to display help: %v", err)
+		}
 	},
 }
 
