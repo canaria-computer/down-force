@@ -12,6 +12,7 @@ import (
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/email"
+	"github.com/charmbracelet/glamour"
 	"github.com/charmbracelet/log"
 	"github.com/spf13/cobra"
 	mail "github.com/xhit/go-simple-mail/v2"
@@ -266,30 +267,47 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 	// Determine email format
 	includeHTML := !emailDraftPlainText
 
-	// Build email message
-	msg, err := email.BuildEmailMessage(reportDir, includeHTML, emailDraftExport)
+	// Load report content
+	reportContent, err := email.LoadReportContent(reportDir)
 	if err != nil {
-		log.Fatalf("Failed to build email message: %v", err)
+		log.Fatalf("Failed to load report content: %v", err)
 	}
 
 	// Execute based on selected mode
 	if emailDraftUpload {
 		log.Info("Uploading draft to IMAP Drafts folder...")
 		log.Infof("TLS Error Handling: %v", effectiveIgnoreTLS)
-		displayEmailPreview(msg)
+		displayEmailPreview(string(reportContent.Body))
+
+		// Build email message for upload
+		msg, err := email.BuildEmailMessage(reportContent, includeHTML, emailDraftExport)
+		if err != nil {
+			log.Fatalf("Failed to build email message: %v", err)
+		}
+
 		// TODO: Implement IMAP upload with security settings
+		_ = msg // Suppress unused variable error until implemented
 		log.Warn("IMAP upload not yet implemented")
 	} else if emailDraftExport {
 		log.Info("Exporting draft as .eml file...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		displayEmailPreview(msg)
+		displayEmailPreview(string(reportContent.Body))
+
+		// Build email message for export
+		msg, err := email.BuildEmailMessage(reportContent, includeHTML, emailDraftExport)
+		if err != nil {
+			log.Fatalf("Failed to build email message: %v", err)
+		}
+
 		if err := saveEmlFile(msg, reportDir); err != nil {
 			log.Error("Failed to save .eml file: %v", err)
 		}
 	} else if emailDraftPreview {
 		log.Info("Displaying email preview...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		displayEmailPreview(msg)
+		displayEmailPreview(string(reportContent.Body))
+
+		// We don't need to build the full email object for just previewing the markdown
 	}
 
 	if emailDraftPlainText {
@@ -307,19 +325,21 @@ func saveEmlFile(msg *mail.Email, reportDir string) error {
 	return nil
 }
 
-func displayEmailPreview(msg *mail.Email) {
-	fmt.Printf("---\n%s---\n", msg.GetMessage())
+func displayEmailPreview(content string) {
+	out, err := glamour.Render(content, "dark")
+	if err != nil {
+		log.Errorf("Failed to render markdown preview: %v", err)
+		return
+	}
+	fmt.Println(out)
 }
 
 func runEmailSend(cmd *cobra.Command, args []string) {
-	// Load application configuration
 	cfg := appconfig.GetConfig()
 
-	// Apply security settings (CLI flags override config file)
 	effectiveIgnoreTLS := emailIgnoreTLSErrors || cfg.Email.Security.IgnoreTLSErrors
 	effectiveAllowHTML := emailAllowUnsafeHTML || cfg.Email.Security.AllowUnsafeHTML
 
-	// Display security configuration
 	if effectiveIgnoreTLS {
 		log.Warn("TLS certificate verification is DISABLED")
 	}
@@ -327,7 +347,6 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 		log.Warn("Unsafe HTML embedding is ENABLED")
 	}
 
-	// Determine report directory
 	reportDir, err := getReportDirectory(emailReportDir)
 	if err != nil {
 		log.Fatalf("Failed to determine report directory: %v", err)
@@ -341,18 +360,21 @@ func runEmailSend(cmd *cobra.Command, args []string) {
 		log.Info("Message-ID will be generated for tracking")
 	}
 
-	// Determine email format (CLI flag overrides config)
 	includeHTML := cfg.Email.MimeType == "multipart/alternative"
 
-	// Build email message
-	msg, err := email.BuildEmailMessage(reportDir, includeHTML, false)
-	fmt.Println(msg.GetMessage())
+	reportContent, err := email.LoadReportContent(reportDir)
+	if err != nil {
+		log.Fatalf("Failed to load report content: %v", err)
+	}
+
+	msg, err := email.BuildEmailMessage(reportContent, includeHTML, false)
 	if err != nil {
 		log.Fatalf("Failed to build email message: %v", err)
 	}
 
 	// TODO: Implement email send with confirmation and security settings
 	log.Warn("Email send functionality not yet implemented")
+	_ = msg
 }
 
 // getReportDirectory determines which report directory to use

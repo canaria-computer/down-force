@@ -61,28 +61,16 @@ func MarkdownRenderer() goldmark.Markdown {
 	)
 }
 
-// BuildEmailMessage creates an email.Message from an evidence report
-func BuildEmailMessage(reportDir string, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
-	cfg := appconfig.GetConfig()
+// ReportContent holds the loaded report data
+type ReportContent struct {
+	ReportID       string
+	Body           []byte
+	Evidence       EvidenceData
+	ScreenshotPath string
+}
 
-	// Default values for Message-ID generation
-	senderUsername := "user"
-	senderDomain := "example.com"
-
-	// Validate configuration
-	if cfg.Reporter.Contact.Email != "" {
-		// Parse sender email for Message-ID generation
-		senderParts := strings.Split(cfg.Reporter.Contact.Email, "@")
-		if len(senderParts) == 2 {
-			senderUsername = senderParts[0]
-			senderDomain = senderParts[1]
-		} else if !allowEmptySender {
-			return nil, fmt.Errorf("invalid sender email format: %s", cfg.Reporter.Contact.Email)
-		}
-	} else if !allowEmptySender {
-		return nil, fmt.Errorf("sender email not configured in appconfig.Reporter.Contact.Email")
-	}
-
+// LoadReportContent loads all necessary report data from the directory
+func LoadReportContent(reportDir string) (*ReportContent, error) {
 	// Read evidence.snapshot.yaml for report ID and screenshots
 	evidencePath := filepath.Join(reportDir, "evidence.snapshot.yaml")
 	evidenceFile, err := os.Open(evidencePath)
@@ -106,7 +94,6 @@ func BuildEmailMessage(reportDir string, includeHTML bool, allowEmptySender bool
 		return nil, fmt.Errorf("report_id not found in evidence.snapshot.yaml")
 	}
 
-	// Read Report.md
 	reportMDPath := filepath.Join(reportDir, "Report.md")
 	reportContent, err := os.ReadFile(reportMDPath)
 	if err != nil {
@@ -114,45 +101,71 @@ func BuildEmailMessage(reportDir string, includeHTML bool, allowEmptySender bool
 		return nil, fmt.Errorf("failed to read Report.md: %w", err)
 	}
 
-	// Create email message
-	m := mail.NewMSG()
+	screenshot, err := findScreenshot(reportDir, evidenceData)
+	if err != nil {
+		log.Warnf("failed to find screenshot: %v", err)
+	}
 
-	// Set sender (From and Reply-To)
-	m.SetFrom(cfg.Reporter.Contact.Email)
+	return &ReportContent{
+		ReportID:       reportID,
+		Body:           reportContent,
+		Evidence:       evidenceData,
+		ScreenshotPath: screenshot,
+	}, nil
+}
+
+// BuildEmailMessage creates an email.Message from an evidence report content
+func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
+	cfg := appconfig.GetConfig()
+
+	// Default values for Message-ID generation
+	senderUsername := "user"
+	senderDomain := "example.com"
+
+	// Validate configuration
 	if cfg.Reporter.Contact.Email != "" {
+		// Parse sender email for Message-ID generation
+		senderParts := strings.Split(cfg.Reporter.Contact.Email, "@")
+		if len(senderParts) == 2 {
+			senderUsername = senderParts[0]
+			senderDomain = senderParts[1]
+		} else if !allowEmptySender {
+			return nil, fmt.Errorf("invalid sender email format: %s", cfg.Reporter.Contact.Email)
+		}
+	} else if !allowEmptySender {
+		return nil, fmt.Errorf("sender email not configured in appconfig.Reporter.Contact.Email")
+	}
+
+	m := mail.NewMSG()
+	if cfg.Reporter.Contact.Email != "" {
+		m.SetFrom(cfg.Reporter.Contact.Email)
 		m.SetReplyTo(cfg.Reporter.Contact.Email)
 	}
 
-	subject := fmt.Sprintf("Phishing Report - %s", reportID)
+	subject := fmt.Sprintf("Phishing Report - %s", content.ReportID)
 	m.SetSubject(subject)
 
 	// Generate Message-ID
 	random := generateRandomString(7)
-	messageID := fmt.Sprintf("<%s#%s%%%s@%s>", senderUsername, reportID, random, senderDomain)
+	messageID := fmt.Sprintf("<%s#%s%%%s@%s>", senderUsername, content.ReportID, random, senderDomain)
 	m.AddHeader("Message-ID", messageID)
 	log.Debugf("Generated Message-ID: %s", messageID)
 
-	// Process Report.md content
 	if includeHTML {
-		// Convert markdown to HTML
 		md := MarkdownRenderer()
 		var htmlBuf bytes.Buffer
-		if err := md.Convert(reportContent, &htmlBuf); err != nil {
+		if err := md.Convert(content.Body, &htmlBuf); err != nil {
 			return nil, fmt.Errorf("failed to convert markdown to HTML: %w", err)
 		}
 
 		m.SetBody(mail.TextHTML, htmlBuf.String())
-		m.AddAlternative(mail.TextPlain, string(reportContent))
+		m.AddAlternative(mail.TextPlain, string(content.Body))
 	} else {
-		m.SetBody(mail.TextPlain, string(reportContent))
+		m.SetBody(mail.TextPlain, string(content.Body))
 	}
 
-	// Find and attach screenshot
-	screenshot, err := findScreenshot(reportDir, evidenceData)
-	if err != nil {
-		log.Warnf("failed to find screenshot: %v", err)
-	} else if screenshot != "" {
-		if err := m.Attach(&mail.File{FilePath: screenshot}); err != nil {
+	if content.ScreenshotPath != "" {
+		if err := m.Attach(&mail.File{FilePath: content.ScreenshotPath}); err != nil {
 			log.Warnf("failed to attach screenshot: %v", err)
 		}
 	}
