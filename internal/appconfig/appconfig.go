@@ -208,7 +208,7 @@ func LoadConfig(configPath string) (*AppConfig, error) {
 		Prefix: EnvPrefix,
 		TransformFunc: func(key, value string) (string, interface{}) {
 			key = strings.ToLower(strings.TrimPrefix(key, EnvPrefix))
-			key = strings.Replace(key, "_", ".", -1)
+			key = strings.ReplaceAll(key, "_", ".")
 
 			aliasMap := map[string]string{
 				"reporter.org":         "reporter.organization.name",
@@ -306,7 +306,7 @@ func GetConfigSource(key string) string {
 		return "default"
 	}
 
-	envKey := EnvPrefix + strings.ToUpper(strings.Replace(key, ".", "_", -1))
+	envKey := EnvPrefix + strings.ToUpper(strings.ReplaceAll(key, ".", "_"))
 	if os.Getenv(envKey) != "" {
 		return "env"
 	}
