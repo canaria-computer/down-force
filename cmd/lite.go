@@ -145,7 +145,7 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 				log.Info("Domain status verified", "status", status.String())
 
 				if status.ShouldAbort() {
-					return fmt.Errorf("Critical Domain Status: %s. The domain is likely inactive", status.String())
+					return fmt.Errorf("critical domain status: %s. the domain is likely inactive", status.String())
 				}
 			}
 		}
@@ -157,7 +157,7 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 	}
 
 	if err := utils.CheckReachability(targetURL, checkUA); err != nil {
-		return fmt.Errorf("Target URL %s is unreachable. Aborting", targetURL)
+		return fmt.Errorf("target URL %s is unreachable. aborting", targetURL)
 	}
 
 	return nil
