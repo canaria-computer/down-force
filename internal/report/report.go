@@ -2,6 +2,7 @@ package report
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -98,7 +99,11 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 	if err != nil {
 		return fmt.Errorf("failed to create report file: %w", err)
 	}
-	defer f.Close()
+	defer func() {
+		if cerr := f.Close(); cerr != nil && cerr != os.ErrClosed {
+			err = errors.Join(err, cerr)
+		}
+	}()
 
 	tmpl, err := template.New("report").Parse(reportTemplate)
 	if err != nil {
