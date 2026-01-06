@@ -302,7 +302,9 @@ func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Pa
 
 	page, err := stealth.Page(browser)
 	if err != nil {
-		browser.Close()
+		if closeErr := browser.Close(); closeErr != nil {
+			log.Warnf("failed to close browser during cleanup: %v", closeErr)
+		}
 		return nil, nil, fmt.Errorf("failed to create stealth page: %w", err)
 	}
 
