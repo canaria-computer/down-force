@@ -19,34 +19,10 @@ import (
 	"github.com/yuin/goldmark/renderer/html"
 
 	"github.com/canaria-computer/down-force/internal/appconfig"
+	"github.com/canaria-computer/down-force/internal/config"
+	"github.com/canaria-computer/down-force/internal/utils"
 	"gopkg.in/yaml.v3"
 )
-
-// EvidenceMetadata represents the metadata from evidence.yaml
-type EvidenceMetadata struct {
-	ReportID string `json:"report_id" yaml:"report_id"`
-	Version  string `json:"version" yaml:"version"`
-}
-
-// EvidenceScreenshot represents a screenshot from evidence.yaml
-type EvidenceScreenshot struct {
-	UserAgent string `json:"user_agent" yaml:"user_agent"`
-	Filename  string `json:"filename" yaml:"filename"`
-	URL       string `json:"url" yaml:"url"`
-}
-
-// UserAgentConfig represents a user agent from evidence.yaml
-type UserAgentConfig struct {
-	Name string `yaml:"name"`
-}
-
-// EvidenceData represents the parsed evidence.yaml structure
-type EvidenceData struct {
-	ReportID   string               `yaml:"report_id"`
-	Metadata   EvidenceMetadata     `json:"metadata" yaml:"metadata"`
-	Screenshot []EvidenceScreenshot `json:"screenshots" yaml:"screenshots"`
-	UserAgents []UserAgentConfig    `yaml:"user_agents"`
-}
 
 // MarkdownRenderer converts markdown to HTML using goldmark with GFM + CJK support
 func MarkdownRenderer() goldmark.Markdown {
@@ -65,7 +41,7 @@ func MarkdownRenderer() goldmark.Markdown {
 type ReportContent struct {
 	ReportID       string
 	Body           []byte
-	Evidence       EvidenceData
+	Evidence       config.EvidenceConfig
 	ScreenshotPath string
 }
 
@@ -88,7 +64,7 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 		return nil, fmt.Errorf("failed to read evidence.snapshot.yaml: %w", err)
 	}
 
-	var evidenceData EvidenceData
+	var evidenceData config.EvidenceConfig
 	if err := yaml.Unmarshal(evidenceContent, &evidenceData); err != nil {
 		return nil, fmt.Errorf("failed to parse evidence.snapshot.yaml: %w", err)
 	}
@@ -146,7 +122,16 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 		m.SetReplyTo(cfg.Reporter.Contact.Email)
 	}
 
-	subject := fmt.Sprintf("Phishing Report - %s", content.ReportID)
+	obbfuscatedDomain := ""
+	if domain, err := utils.ObfuscateDomain(content.Evidence.Target.URL); err == nil && len(obbfuscatedDomain) <= 20 {
+		obbfuscatedDomain = domain
+	}
+
+	subject := fmt.Sprintf(
+		"Phishing Abuse [Takedown Request] | %s #CaseId=%s",
+		obbfuscatedDomain,
+		content.ReportID,
+	)
 	m.SetSubject(subject)
 
 	// Generate Message-ID
@@ -180,43 +165,18 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 // findScreenshot searches for a screenshot file matching user agents from evidence data
 // and returns the absolute file path to the screenshot. Returns an empty string if no
 // screenshot file is found or accessible. The search order prioritizes user agents
-// listed in evidence.UserAgents, with a fallback to the first available screenshot.
-func findScreenshot(reportDir string, evidence EvidenceData) string {
-	if len(evidence.Screenshot) == 0 {
-		log.Warn("no screenshots found in evidence.json")
-		return ""
-	}
-
-	// Use UserAgents from evidence data
-	var uaOrder []string
+// listed in evidence.UserAgents.
+func findScreenshot(reportDir string, evidence config.EvidenceConfig) string {
+	// Search for screenshot.png in each user agent directory
 	for _, ua := range evidence.UserAgents {
-		uaOrder = append(uaOrder, ua.Name)
-	}
-
-	// First, try to match the first user_agent name
-	if len(uaOrder) > 0 {
-		for _, ua := range uaOrder {
-			for _, screenshot := range evidence.Screenshot {
-				if screenshot.UserAgent == ua {
-					screenshotPath := filepath.Join(reportDir, ua, screenshot.Filename)
-					if _, err := os.Stat(screenshotPath); err == nil {
-						log.Debugf("Using screenshot for user_agent %s: %s", ua, screenshotPath)
-						return screenshotPath
-					}
-				}
-			}
-		}
-	}
-
-	// Fallback: use first screenshot in order
-	for _, screenshot := range evidence.Screenshot {
-		screenshotPath := filepath.Join(reportDir, screenshot.UserAgent, screenshot.Filename)
+		screenshotPath := filepath.Join(reportDir, ua.Name, "screenshot.png")
 		if _, err := os.Stat(screenshotPath); err == nil {
-			log.Debugf("Using fallback screenshot: %s", screenshotPath)
+			log.Debugf("Using screenshot for user_agent %s: %s", ua.Name, screenshotPath)
 			return screenshotPath
 		}
 	}
 
+	log.Warn("no screenshot.png found in any user agent directory")
 	return ""
 }
 
