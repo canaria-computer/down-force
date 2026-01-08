@@ -77,7 +77,11 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 	if err != nil {
 		return nil, fmt.Errorf("failed to open evidence.snapshot.yaml: %w", err)
 	}
-	defer evidenceFile.Close()
+	defer func() {
+		if err := evidenceFile.Close(); err != nil {
+			log.Warn("failed to close evidence.snapshot.yaml file:", err)
+		}
+	}()
 
 	evidenceContent, err := io.ReadAll(evidenceFile)
 	if err != nil {
