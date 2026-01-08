@@ -117,9 +117,9 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 	log.Info("Report directory created", "path", reportID)
 
-	// Create evidence snapshot
+	// Create evidence snapshot with report_id if not present
 	snapshotPath := filepath.Join(reportID, "evidence.snapshot.yaml")
-	if err := copyFile(confPath, snapshotPath, 0400); err != nil {
+	if err := createEvidenceSnapshot(cfg, reportID, snapshotPath); err != nil {
 		log.Warn("Failed to create evidence snapshot", "error", err)
 	} else {
 		log.Info("Created evidence snapshot", "path", snapshotPath)
@@ -814,4 +814,18 @@ func copyFile(src, dst string, perm os.FileMode) error {
 		return err
 	}
 	return out.Close()
+}
+
+// createEvidenceSnapshot creates a snapshot of the evidence config with report_id included
+func createEvidenceSnapshot(cfg *config.EvidenceConfig, reportID string, snapshotPath string) error {
+	// Create a copy of the config to modify
+	snapshotCfg := *cfg
+
+	// If report_id is not set in the original config, add the generated one
+	if snapshotCfg.ReportID == "" {
+		snapshotCfg.ReportID = reportID
+	}
+
+	// Save the snapshot config with report_id
+	return config.SaveConfig(snapshotPath, &snapshotCfg)
 }
