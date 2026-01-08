@@ -105,8 +105,8 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 		return nil, fmt.Errorf("failed to read Report.md: %w", err)
 	}
 
-	screenshot, err := findScreenshot(reportDir, evidenceData)
-	if err != nil {
+	screenshot := findScreenshot(reportDir, evidenceData)
+	if screenshot != "" {
 		log.Warnf("failed to find screenshot: %v", err)
 	}
 
@@ -177,12 +177,14 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 	return m, nil
 }
 
-// findScreenshot searches for a screenshot matching the first user_agent from evidence.yaml
-// If not found, searches in order. Returns empty string if no screenshot is found.
-func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
+// findScreenshot searches for a screenshot file matching user agents from evidence data
+// and returns the absolute file path to the screenshot. Returns an empty string if no
+// screenshot file is found or accessible. The search order prioritizes user agents
+// listed in evidence.UserAgents, with a fallback to the first available screenshot.
+func findScreenshot(reportDir string, evidence EvidenceData) string {
 	if len(evidence.Screenshot) == 0 {
 		log.Warn("no screenshots found in evidence.json")
-		return "", nil
+		return ""
 	}
 
 	// Use UserAgents from evidence data
@@ -199,7 +201,7 @@ func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
 					screenshotPath := filepath.Join(reportDir, ua, screenshot.Filename)
 					if _, err := os.Stat(screenshotPath); err == nil {
 						log.Debugf("Using screenshot for user_agent %s: %s", ua, screenshotPath)
-						return screenshotPath, nil
+						return screenshotPath
 					}
 				}
 			}
@@ -211,11 +213,11 @@ func findScreenshot(reportDir string, evidence EvidenceData) (string, error) {
 		screenshotPath := filepath.Join(reportDir, screenshot.UserAgent, screenshot.Filename)
 		if _, err := os.Stat(screenshotPath); err == nil {
 			log.Debugf("Using fallback screenshot: %s", screenshotPath)
-			return screenshotPath, nil
+			return screenshotPath
 		}
 	}
 
-	return "", nil
+	return ""
 }
 
 // generateRandomString generates a random alphanumeric string
