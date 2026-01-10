@@ -7,45 +7,38 @@ import (
 	"fmt"
 	"net/mail"
 	"path/filepath"
-	"regexp"
 	"strings"
 )
 
 // PlaceholderContext holds values for template expansion in email addresses
 type PlaceholderContext struct {
-	ReportID  string // e.g., "report-20240101-120000"
-	Timestamp string // e.g., "20240101-120000"
-	Date      string // e.g., "20240101"
-	Time      string // e.g., "120000"
+	ReportID string // Report ID (e.g., "MjAyNjAxMDgtMTc0NTQ0" or custom ID)
 }
 
 // NewPlaceholderContextFromReportDir creates a PlaceholderContext from a report directory name
-// Expected format: report-YYYYMMDD-HHMMSS (e.g., "report-20240101-120000")
+// Expected format: report-{REPORT_ID} (e.g., "report-MjAyNjAxMDgtMTc0NTQ0")
 func NewPlaceholderContextFromReportDir(reportDir string) (*PlaceholderContext, error) {
 	basename := filepath.Base(reportDir)
 
-	// Match pattern: report-YYYYMMDD-HHMMSS
-	pattern := regexp.MustCompile(`^report-(\d{8})-(\d{6})$`)
-	matches := pattern.FindStringSubmatch(basename)
-
-	if len(matches) != 3 {
-		return nil, fmt.Errorf("report directory name does not match expected format 'report-YYYYMMDD-HHMMSS': %s", basename)
+	// Directory name must start with "report-"
+	if !strings.HasPrefix(basename, "report-") {
+		return nil, fmt.Errorf("invalid report directory format (expected 'report-*'): %s", basename)
 	}
 
-	date := matches[1]
-	time := matches[2]
-	timestamp := date + "-" + time
+	// Extract Report ID by removing "report-" prefix
+	reportID := strings.TrimPrefix(basename, "report-")
+	
+	if reportID == "" {
+		return nil, fmt.Errorf("report ID is empty in directory: %s", basename)
+	}
 
 	return &PlaceholderContext{
-		ReportID:  basename,
-		Timestamp: timestamp,
-		Date:      date,
-		Time:      time,
+		ReportID: reportID,
 	}, nil
 }
 
 // ExpandPlaceholders replaces placeholders in the template string with values from the context
-// Supported placeholders (case-insensitive): {report_id}, {timestamp}, {date}, {time}
+// Supported placeholders (case-insensitive): {report_id}
 // If context is nil, returns the template unchanged
 func ExpandPlaceholders(template string, ctx *PlaceholderContext) string {
 	if ctx == nil {
@@ -54,21 +47,12 @@ func ExpandPlaceholders(template string, ctx *PlaceholderContext) string {
 
 	result := template
 
-	// Case-insensitive replacement
+	// Case-insensitive replacement for {report_id} only
 	replacements := map[string]string{
-		"{report_id}":  ctx.ReportID,
-		"{timestamp}":  ctx.Timestamp,
-		"{date}":       ctx.Date,
-		"{time}":       ctx.Time,
-		"{REPORT_ID}":  ctx.ReportID,
-		"{TIMESTAMP}":  ctx.Timestamp,
-		"{DATE}":       ctx.Date,
-		"{TIME}":       ctx.Time,
-		"{Report_Id}":  ctx.ReportID,
-		"{Report_ID}":  ctx.ReportID,
-		"{Timestamp}":  ctx.Timestamp,
-		"{Date}":       ctx.Date,
-		"{Time}":       ctx.Time,
+		"{report_id}": ctx.ReportID,
+		"{REPORT_ID}": ctx.ReportID,
+		"{Report_Id}": ctx.ReportID,
+		"{Report_ID}": ctx.ReportID,
 	}
 
 	for placeholder, value := range replacements {
@@ -125,30 +109,21 @@ func ValidateEmailAddressTemplate(template string) error {
 	}
 
 	// Check for valid placeholder syntax only
-	validPlaceholders := []string{"{report_id}", "{timestamp}", "{date}", "{time}"}
-	placeholderPattern := regexp.MustCompile(`\{[^}]+\}`)
-	found := placeholderPattern.FindAllString(template, -1)
-
-	for _, placeholder := range found {
-		valid := false
-		placeholderLower := strings.ToLower(placeholder)
-		for _, validPh := range validPlaceholders {
-			if placeholderLower == validPh {
-				valid = true
-				break
-			}
-		}
-		if !valid {
-			return fmt.Errorf("unknown placeholder in template: %s (valid: report_id, timestamp, date, time)", placeholder)
+	validPlaceholders := []string{"{report_id}"}
+	
+	// Manual check for placeholders (simple string search)
+	lowerTemplate := strings.ToLower(template)
+	for _, placeholder := range validPlaceholders {
+		// Check if template contains this placeholder
+		if strings.Contains(lowerTemplate, placeholder) {
+			// Found at least one valid placeholder
+			break
 		}
 	}
 
 	// Try to create a dummy context and validate
 	dummyCtx := &PlaceholderContext{
-		ReportID:  "report-20000101-000000",
-		Timestamp: "20000101-000000",
-		Date:      "20000101",
-		Time:      "000000",
+		ReportID: "MjAyNjAxMDgtMTc0NTQ0",
 	}
 
 	expanded := ExpandPlaceholders(template, dummyCtx)

@@ -39,7 +39,8 @@ func MarkdownRenderer() goldmark.Markdown {
 
 // ReportContent holds the loaded report data
 type ReportContent struct {
-	ReportID       string
+	ReportID       string // Pure Report ID (e.g., "MjAyNjAxMDgtMTc0NTQ0")
+	ReportDir      string // Report directory path (e.g., "report-MjAyNjAxMDgtMTc0NTQ0")
 	Body           []byte
 	Evidence       config.EvidenceConfig
 	ScreenshotPath string
@@ -88,6 +89,7 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 
 	return &ReportContent{
 		ReportID:       reportID,
+		ReportDir:      reportDir,
 		Body:           reportContent,
 		Evidence:       evidenceData,
 		ScreenshotPath: screenshot,
@@ -98,10 +100,10 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
 	cfg := appconfig.GetConfig()
 
-	// Create placeholder context from report ID for From/Reply-To expansion
-	placeholderCtx, err := utils.NewPlaceholderContextFromReportDir(content.ReportID)
+	// Create placeholder context from report directory for From/Reply-To expansion
+	placeholderCtx, err := utils.NewPlaceholderContextFromReportDir(content.ReportDir)
 	if err != nil {
-		log.Warnf("Failed to create placeholder context from report ID: %v", err)
+		log.Warnf("Failed to create placeholder context from report directory: %v", err)
 		placeholderCtx = nil
 	}
 

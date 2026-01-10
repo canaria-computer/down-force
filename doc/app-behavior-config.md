@@ -73,22 +73,23 @@ reporter:
   # 同意・開示設定 (Report.md の法的文言/同意フラグ等に反映)
   consent:
     disclosure: true # XARF: Disclosure (情報公開の可否)
-    share_with_third_parties: true # 第三者（ホスティング会社等）への共有に同意するか
+    share_with_third_parties: true # 第三者(ホスティング会社等)への共有に同意するか
     identity_to_third_parties: false # 第三者への「報告者身元」の開示に同意するか
     share_with_site_owner: false # 侵害サイト所有者への通知に同意するか
     identity_to_site_owner: false # 侵害サイト所有者への「報告者身元」の開示に同意するか
 email:
-  # 送信元・返信先メールアドレス（プレースホルダ対応: {report_id}, {timestamp}, {date}, {time}）
+  # 送信元・返信先メールアドレス（プレースホルダ対応: {report_id} のみ）
+  # レポートIDはBase58エンコードされたUNIXタイムスタンプ（例: MjAyNjAxMDgtMTc0NTQ0）
   from: "abuse+{report_id}@example.com" # 送信元メールアドレス
   reply_to: "" # 返信先アドレス（未指定の場合はReply-Toヘッダーをセットしない）
 
   imap:
-    uri: "imap://user@example.com:password@imap.example.com:993" # 認証情報のみ（プレースホルダ不可）
+    uri: "imap://user%40example.com:password@imap.example.com:993" # 認証情報のみ（プレースホルダ不可、@は%40にエンコード）
     secure: "STARTTLS" # "None", "SSL", "STARTTLS"
     draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
     timeout: 30 # 秒 (IMAP接続タイムアウト、CLIフラグで上書き可能)
   smtp:
-    uri: "smtp://user@example.com:password@smtp.example.com:587" # 認証情報のみ（プレースホルダ不可）
+    uri: "smtp://user%40example.com:password@smtp.example.com:587" # 認証情報のみ（プレースホルダ不可、@は%40にエンコード）
     secure: "STARTTLS" # "None", "SSL", "STARTTLS"
   mime-type: "text/plain" # "text/plain", "multipart/alternative" (HTMLへの変換は自動的に行います。)
 

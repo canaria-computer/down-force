@@ -8,7 +8,7 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
@@ -112,21 +112,23 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 
 	reportID := generateReportID(cfg.ReportID)
-	if err := os.MkdirAll(reportID, dirPermissions); err != nil {
+	reportDir := getReportDir(reportID)
+	
+	if err := os.MkdirAll(reportDir, dirPermissions); err != nil {
 		log.Fatalf("Failed to create report directory: %v", err)
 	}
-	log.Info("Report directory created", "path", reportID)
+	log.Info("Report directory created", "path", reportDir, "id", reportID)
 
-	// Create evidence snapshot with report_id if not present
-	snapshotPath := filepath.Join(reportID, "evidence.snapshot.yaml")
+	// Create evidence snapshot with report_id
+	snapshotPath := filepath.Join(reportDir, "evidence.snapshot.yaml")
 	if err := createEvidenceSnapshot(cfg, reportID, snapshotPath); err != nil {
 		log.Warn("Failed to create evidence snapshot", "error", err)
 	} else {
 		log.Info("Created evidence snapshot", "path", snapshotPath)
 	}
 
-	processUserAgents(cfg.Target.URL, cfg.UserAgents, reportID, isInteractive, browserPath, accessInfo)
-	generateReport(reportID, cfg, accessInfo, cfg.Target.URL)
+	processUserAgents(cfg.Target.URL, cfg.UserAgents, reportDir, isInteractive, browserPath, accessInfo)
+	generateReport(reportDir, cfg, accessInfo, cfg.Target.URL, reportID)
 
 	log.Info("All processing completed")
 }
@@ -163,18 +165,52 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 	return nil
 }
 
-// generateReportID creates a unique report ID from config or timestamp.
+// generateReportID creates a unique report ID from config or UNIX timestamp.
+// Returns Report ID without "report-" prefix.
 func generateReportID(configReportID string) string {
 	if configReportID != "" {
-		return configReportID
+		// Remove "report-" prefix if present (for compatibility)
+		return strings.TrimPrefix(configReportID, "report-")
 	}
 
-	ts := time.Now().Format("20060102-150405")
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
-	return fmt.Sprintf("report-%s", encoded)
+	// Generate Base58-encoded UNIX timestamp
+	ts := time.Now().Unix()
+	tsBytes := make([]byte, 8)
+	binary.BigEndian.PutUint64(tsBytes, uint64(ts))
+	return base58Encode(tsBytes)
 }
 
-func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportID string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
+// getReportDir creates directory name from Report ID
+func getReportDir(reportID string) string {
+	return fmt.Sprintf("report-%s", reportID)
+}
+
+// base58Encode encodes bytes to Base58 string
+func base58Encode(data []byte) string {
+	// Simple Base58 encoding using Bitcoin alphabet
+	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+	
+	// Convert to big integer
+	var num uint64
+	for _, b := range data {
+		num = num*256 + uint64(b)
+	}
+	
+	if num == 0 {
+		return string(alphabet[0])
+	}
+	
+	// Encode
+	var encoded []byte
+	for num > 0 {
+		encoded = append([]byte{alphabet[num%58]}, encoded...)
+		num /= 58
+	}
+	
+	return string(encoded)
+}
+
+func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportDir string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
 	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
 
 	var successCount int
@@ -183,7 +219,7 @@ func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, re
 	for _, ua := range userAgents {
 		log.Info("Processing User Agent", "name", ua.Name)
 
-		uaDir := filepath.Join(reportID, ua.Name)
+		uaDir := filepath.Join(reportDir, ua.Name)
 		if err := os.MkdirAll(uaDir, dirPermissions); err != nil {
 			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
 			failureCount++
@@ -603,13 +639,13 @@ func truncateString(s string, maxLen int) string {
 }
 
 // generateReport creates the final markdown report.
-func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string) {
+func generateReport(reportDir string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string, reportID string) {
 	log.Info("Generating report...")
 
 	targetIPv4, targetIPv6, targetGeo := resolveTargetInfo(targetURL)
 
 	var screenshots []string
-	if err := filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
+	if err := filepath.Walk(reportDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			log.Warn("Error walking directory", "path", path, "error", err)
 			return nil // Continue walking despite errors
@@ -622,11 +658,11 @@ func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *uti
 		log.Warn("Failed to scan screenshots", "error", err)
 	}
 
-	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
+	if err := report.Generate(reportDir, reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
 		log.Errorf("Failed to generate report: %v", err)
 		log.Warn("Evidence collection completed but report generation failed")
 	} else {
-		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
+		log.Info("Report generated successfully", "path", filepath.Join(reportDir, "Report.md"))
 	}
 }
 

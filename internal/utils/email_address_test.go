@@ -9,40 +9,37 @@ import (
 
 func TestNewPlaceholderContextFromReportDir(t *testing.T) {
 	tests := []struct {
-		name          string
-		reportDir     string
-		wantReportID  string
-		wantTimestamp string
-		wantDate      string
-		wantTime      string
-		wantErr       bool
+		name         string
+		reportDir    string
+		wantReportID string
+		wantErr      bool
 	}{
 		{
-			name:          "valid report directory name",
-			reportDir:     "report-20240101-120000",
-			wantReportID:  "report-20240101-120000",
-			wantTimestamp: "20240101-120000",
-			wantDate:      "20240101",
-			wantTime:      "120000",
-			wantErr:       false,
+			name:         "valid Base58 report directory",
+			reportDir:    "report-MjAyNjAxMDgtMTc0NTQ0",
+			wantReportID: "MjAyNjAxMDgtMTc0NTQ0",
+			wantErr:      false,
 		},
 		{
-			name:          "valid report with full path",
-			reportDir:     "/path/to/report-20250115-143055",
-			wantReportID:  "report-20250115-143055",
-			wantTimestamp: "20250115-143055",
-			wantDate:      "20250115",
-			wantTime:      "143055",
-			wantErr:       false,
+			name:         "valid Base58 with full path",
+			reportDir:    "/path/to/report-MjAyNjAxMDgtMTc0NTQ0",
+			wantReportID: "MjAyNjAxMDgtMTc0NTQ0",
+			wantErr:      false,
 		},
 		{
-			name:      "invalid format - missing date",
-			reportDir: "report-120000",
+			name:         "valid custom report ID",
+			reportDir:    "report-custom-id-123",
+			wantReportID: "custom-id-123",
+			wantErr:      false,
+		},
+		{
+			name:      "invalid format - no report- prefix",
+			reportDir: "MjAyNjAxMDgtMTc0NTQ0",
 			wantErr:   true,
 		},
 		{
-			name:      "invalid format - wrong separator",
-			reportDir: "report_20240101_120000",
+			name:      "invalid format - empty report ID",
+			reportDir: "report-",
 			wantErr:   true,
 		},
 		{
@@ -63,15 +60,6 @@ func TestNewPlaceholderContextFromReportDir(t *testing.T) {
 				if ctx.ReportID != tt.wantReportID {
 					t.Errorf("ReportID = %v, want %v", ctx.ReportID, tt.wantReportID)
 				}
-				if ctx.Timestamp != tt.wantTimestamp {
-					t.Errorf("Timestamp = %v, want %v", ctx.Timestamp, tt.wantTimestamp)
-				}
-				if ctx.Date != tt.wantDate {
-					t.Errorf("Date = %v, want %v", ctx.Date, tt.wantDate)
-				}
-				if ctx.Time != tt.wantTime {
-					t.Errorf("Time = %v, want %v", ctx.Time, tt.wantTime)
-				}
 			}
 		})
 	}
@@ -79,10 +67,7 @@ func TestNewPlaceholderContextFromReportDir(t *testing.T) {
 
 func TestExpandPlaceholders(t *testing.T) {
 	ctx := &PlaceholderContext{
-		ReportID:  "report-20240101-120000",
-		Timestamp: "20240101-120000",
-		Date:      "20240101",
-		Time:      "120000",
+		ReportID: "MjAyNjAxMDgtMTc0NTQ0",
 	}
 
 	tests := []struct {
@@ -95,31 +80,19 @@ func TestExpandPlaceholders(t *testing.T) {
 			name:     "expand report_id",
 			template: "abuse+{report_id}@example.com",
 			ctx:      ctx,
-			want:     "abuse+report-20240101-120000@example.com",
-		},
-		{
-			name:     "expand timestamp",
-			template: "abuse+{timestamp}@example.com",
-			ctx:      ctx,
-			want:     "abuse+20240101-120000@example.com",
-		},
-		{
-			name:     "expand date and time",
-			template: "abuse+{date}-{time}@example.com",
-			ctx:      ctx,
-			want:     "abuse+20240101-120000@example.com",
+			want:     "abuse+MjAyNjAxMDgtMTc0NTQ0@example.com",
 		},
 		{
 			name:     "case insensitive - uppercase",
 			template: "abuse+{REPORT_ID}@example.com",
 			ctx:      ctx,
-			want:     "abuse+report-20240101-120000@example.com",
+			want:     "abuse+MjAyNjAxMDgtMTc0NTQ0@example.com",
 		},
 		{
 			name:     "case insensitive - mixed case",
 			template: "abuse+{Report_ID}@example.com",
 			ctx:      ctx,
-			want:     "abuse+report-20240101-120000@example.com",
+			want:     "abuse+MjAyNjAxMDgtMTc0NTQ0@example.com",
 		},
 		{
 			name:     "no placeholders",
@@ -200,10 +173,7 @@ func TestValidateEmailAddress(t *testing.T) {
 
 func TestExpandAndValidateEmailAddress(t *testing.T) {
 	ctx := &PlaceholderContext{
-		ReportID:  "report-20240101-120000",
-		Timestamp: "20240101-120000",
-		Date:      "20240101",
-		Time:      "120000",
+		ReportID: "MjAyNjAxMDgtMTc0NTQ0",
 	}
 
 	tests := []struct {
@@ -217,7 +187,7 @@ func TestExpandAndValidateEmailAddress(t *testing.T) {
 			name:     "valid template with placeholder",
 			template: "abuse+{report_id}@example.com",
 			ctx:      ctx,
-			want:     "abuse+report-20240101-120000@example.com",
+			want:     "abuse+MjAyNjAxMDgtMTc0NTQ0@example.com",
 			wantErr:  false,
 		},
 		{
@@ -266,16 +236,6 @@ func TestValidateEmailAddressTemplate(t *testing.T) {
 		{
 			name:     "valid template with report_id",
 			template: "abuse+{report_id}@example.com",
-			wantErr:  false,
-		},
-		{
-			name:     "valid template with timestamp",
-			template: "abuse+{timestamp}@example.com",
-			wantErr:  false,
-		},
-		{
-			name:     "valid template with date and time",
-			template: "abuse+{date}-{time}@example.com",
 			wantErr:  false,
 		},
 		{

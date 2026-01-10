@@ -46,7 +46,7 @@ type ReportData struct {
 }
 
 // Generate creates the Report.md file
-func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
+func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
 	now := time.Now()
 	localTime := now.Format(time.RFC3339)
 	utcTime := now.UTC().Format(time.RFC3339)
@@ -94,7 +94,7 @@ func Generate(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.Acc
 	}
 
 	// Create report file
-	reportPath := filepath.Join(reportID, "Report.md")
+	reportPath := filepath.Join(reportDir, "Report.md")
 	f, err := os.Create(reportPath)
 	if err != nil {
 		return fmt.Errorf("failed to create report file: %w", err)
