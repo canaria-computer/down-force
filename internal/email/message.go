@@ -82,7 +82,7 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 	}
 
 	screenshot := findScreenshot(reportDir, evidenceData)
-	if screenshot != "" {
+	if screenshot == "" {
 		log.Warnf("failed to find screenshot: %v", err)
 	}
 
@@ -154,9 +154,10 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 	}
 
 	if content.ScreenshotPath != "" {
-		if err := m.Attach(&mail.File{FilePath: content.ScreenshotPath}); err != nil {
-			log.Warnf("failed to attach screenshot: %v", err)
-		}
+		m.Attach(&mail.File{
+			FilePath: content.ScreenshotPath,
+			Name:     filepath.Base(content.ScreenshotPath),
+		})
 	}
 
 	return m, nil
