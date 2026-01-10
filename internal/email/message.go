@@ -98,28 +98,61 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
 	cfg := appconfig.GetConfig()
 
-	// Default values for Message-ID generation
+	// Create placeholder context from report ID for From/Reply-To expansion
+	placeholderCtx, err := utils.NewPlaceholderContextFromReportDir(content.ReportID)
+	if err != nil {
+		log.Warnf("Failed to create placeholder context from report ID: %v", err)
+		placeholderCtx = nil
+	}
+
+	// Expand and validate From address (supports placeholders)
+	fromAddress := cfg.Email.From
+	if fromAddress == "" {
+		// Fallback to legacy reporter.contact.email
+		fromAddress = cfg.Reporter.Contact.Email
+	}
+
+	if fromAddress != "" {
+		expandedFrom, err := utils.ExpandAndValidateEmailAddress(fromAddress, placeholderCtx)
+		if err != nil {
+			return nil, fmt.Errorf("invalid From email address: %w", err)
+		}
+		fromAddress = expandedFrom
+	} else if !allowEmptySender {
+		return nil, fmt.Errorf("From email address not configured (email.from or reporter.contact.email)")
+	}
+
+	// Expand and validate Reply-To address (supports placeholders)
+	// Note: If Reply-To is not specified, we do NOT set it (RFC 5322: replies default to From)
+	replyToAddress := cfg.Email.ReplyTo
+	if replyToAddress != "" {
+		expandedReplyTo, err := utils.ExpandAndValidateEmailAddress(replyToAddress, placeholderCtx)
+		if err != nil {
+			return nil, fmt.Errorf("invalid Reply-To email address: %w", err)
+		}
+		replyToAddress = expandedReplyTo
+	}
+
+	// Parse domain for Message-ID generation
 	senderUsername := "user"
 	senderDomain := "example.com"
-
-	// Validate configuration
-	if cfg.Reporter.Contact.Email != "" {
-		// Parse sender email for Message-ID generation
-		senderParts := strings.Split(cfg.Reporter.Contact.Email, "@")
+	if fromAddress != "" {
+		senderParts := strings.Split(fromAddress, "@")
 		if len(senderParts) == 2 {
 			senderUsername = senderParts[0]
 			senderDomain = senderParts[1]
 		} else if !allowEmptySender {
-			return nil, fmt.Errorf("invalid sender email format: %s", cfg.Reporter.Contact.Email)
+			return nil, fmt.Errorf("invalid From email format after expansion: %s", fromAddress)
 		}
-	} else if !allowEmptySender {
-		return nil, fmt.Errorf("sender email not configured in appconfig.Reporter.Contact.Email")
 	}
 
 	m := mail.NewMSG()
-	if cfg.Reporter.Contact.Email != "" {
-		m.SetFrom(cfg.Reporter.Contact.Email)
-		m.SetReplyTo(cfg.Reporter.Contact.Email)
+	if fromAddress != "" {
+		m.SetFrom(fromAddress)
+	}
+	// Only set Reply-To if explicitly configured (RFC 5322: defaults to From if not present)
+	if replyToAddress != "" {
+		m.SetReplyTo(replyToAddress)
 	}
 
 	obbfuscatedDomain := ""

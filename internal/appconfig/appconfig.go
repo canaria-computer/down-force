@@ -91,6 +91,8 @@ type ConsentConfig struct {
 }
 
 type EmailConfig struct {
+	From     string         `koanf:"from"`      // From email address (supports placeholders: {report_id}, {timestamp}, {date}, {time})
+	ReplyTo  string         `koanf:"reply_to"`  // Reply-To email address (supports placeholders)
 	IMAP     IMAPConfig     `koanf:"imap"`
 	SMTP     SMTPConfig     `koanf:"smtp"`
 	MimeType string         `koanf:"mime_type"`

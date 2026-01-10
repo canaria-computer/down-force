@@ -63,13 +63,17 @@ reporter:
 
 # メール設定
 email:
+  # 送信元・返信先メールアドレス（プレースホルダ対応: {report_id}, {timestamp}, {date}, {time}）
+  from: "" # 例: "abuse+{report_id}@example.com" または "report-{timestamp}@example.com"
+  reply_to: "" # 返信先アドレス（未指定の場合はReply-Toヘッダーをセットしない = 自動的にfromに返信される）
+
   imap:
-    uri: "" # 例: "imap://user@example.com:password@imap.example.com:993"
+    uri: "" # 例: "imap://user@example.com:password@imap.example.com:993" (認証情報のみ、プレースホルダ不可)
     secure: "" # "None", "SSL", "STARTTLS"
     draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
     timeout: 30 # 秒 (IMAP接続タイムアウト、CLIフラグで上書き可能)
   smtp:
-    uri: "" # 例: "smtp://user@example.com:password@smtp.example.com:587"
+    uri: "" # 例: "smtp://user@example.com:password@smtp.example.com:587" (認証情報のみ、プレースホルダ不可)
     secure: "" # "None", "SSL", "STARTTLS"
   mime_type: "text/plain" # "text/plain", "multipart/alternative" (HTMLへの変換は自動的に行います。)
 

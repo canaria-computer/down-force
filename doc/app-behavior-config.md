@@ -78,16 +78,20 @@ reporter:
     share_with_site_owner: false # 侵害サイト所有者への通知に同意するか
     identity_to_site_owner: false # 侵害サイト所有者への「報告者身元」の開示に同意するか
 email:
-  imap: 
-    uri: "imap://user@example.com:password@imap.example.com:993"
+  # 送信元・返信先メールアドレス（プレースホルダ対応: {report_id}, {timestamp}, {date}, {time}）
+  from: "abuse+{report_id}@example.com" # 送信元メールアドレス
+  reply_to: "" # 返信先アドレス（未指定の場合はReply-Toヘッダーをセットしない）
+
+  imap:
+    uri: "imap://user@example.com:password@imap.example.com:993" # 認証情報のみ（プレースホルダ不可）
     secure: "STARTTLS" # "None", "SSL", "STARTTLS"
     draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
     timeout: 30 # 秒 (IMAP接続タイムアウト、CLIフラグで上書き可能)
   smtp:
-    uri: "smtp://user@example.com:password@smtp.example.com:587"
-    secure: "STARTTLS" # "None", "SSL", "STARTTLS"  
+    uri: "smtp://user@example.com:password@smtp.example.com:587" # 認証情報のみ（プレースホルダ不可）
+    secure: "STARTTLS" # "None", "SSL", "STARTTLS"
   mime-type: "text/plain" # "text/plain", "multipart/alternative" (HTMLへの変換は自動的に行います。)
-  
+
   # セキュリティオプション (開発環境専用、詳細は下記セクション参照)
   security:
     ignore_tls_errors: false # TLS証明書検証をスキップ
@@ -111,8 +115,7 @@ Markdownメールに埋め込むHTMLコンテンツのサニタイゼーショ�
 悪意あるコンテンツは、配信された場合あなただけでなく他の第三者にも被害を及ぼす可能性があるほか、
 あなたのドメインやメールアドレス、IPアドレスの評判が損なわれる可能性もあります。
 
-```
-
+````
 ## 2. 環境変数マッピング
 
 CI/CDパイプラインやコンテナ環境での利用を想定し、すべての設定は環境変数で定義可能です。
@@ -155,15 +158,37 @@ CI/CDパイプラインやコンテナ環境での利用を想定し、すべて
 
 ### Email セキュリティ
 
-| YAMLキー                           | 環境変数                                     | デフォルト     | 説明                           |
-| ---------------------------------- | -------------------------------------------- | -------------- | ------------------------------ |
-| `email.imap.uri`                   | `DOWNFORCE_EMAIL_IMAP_URI`                   | -              | IMAP接続URI                    |
-| `email.imap.secure`                | `DOWNFORCE_EMAIL_IMAP_SECURE`                | -              | IMAP暗号化方式                 |
-| `email.imap.draft_folder`          | `DOWNFORCE_EMAIL_IMAP_DRAFT_FOLDER`          | `INBOX.Drafts` | IMAP下書きフォルダ             |
-| `email.imap.timeout`               | `DOWNFORCE_EMAIL_IMAP_TIMEOUT`               | `30`           | IMAP接続タイムアウト（秒）     |
-| `email.security.ignore_tls_errors` | `DOWNFORCE_EMAIL_SECURITY_IGNORE_TLS_ERRORS` | `false`        | TLS証明書検証をスキップ        |
-| `email.security.allow_unsafe_html` | `DOWNFORCE_EMAIL_SECURITY_ALLOW_UNSAFE_HTML` | `false`        | HTMLサニタイゼーションを無効化 |
+| YAMLキー                           | 環境変数                                     | デフォルト     | 説明                                       |
+| ---------------------------------- | -------------------------------------------- | -------------- | ------------------------------------------ |
+| `email.from`                       | `DOWNFORCE_EMAIL_FROM`                       | -              | 送信元メールアドレス（プレースホルダ対応） |
+| `email.reply_to`                   | `DOWNFORCE_EMAIL_REPLY_TO`                   | -              | 返信先メールアドレス（プレースホルダ対応） |
+| `email.imap.uri`                   | `DOWNFORCE_EMAIL_IMAP_URI`                   | -              | IMAP接続URI（認証情報のみ）                |
+| `email.imap.secure`                | `DOWNFORCE_EMAIL_IMAP_SECURE`                | -              | IMAP暗号化方式                             |
+| `email.imap.draft_folder`          | `DOWNFORCE_EMAIL_IMAP_DRAFT_FOLDER`          | `INBOX.Drafts` | IMAP下書きフォルダ                         |
+| `email.imap.timeout`               | `DOWNFORCE_EMAIL_IMAP_TIMEOUT`               | `30`           | IMAP接続タイムアウト（秒）                 |
+| `email.smtp.uri`                   | `DOWNFORCE_EMAIL_SMTP_URI`                   | -              | SMTP接続URI（認証情報のみ）                |
+| `email.smtp.secure`                | `DOWNFORCE_EMAIL_SMTP_SECURE`                | -              | SMTP暗号化方式                             |
+| `email.security.ignore_tls_errors` | `DOWNFORCE_EMAIL_SECURITY_IGNORE_TLS_ERRORS` | `false`        | TLS証明書検証をスキップ                    |
+| `email.security.allow_unsafe_html` | `DOWNFORCE_EMAIL_SECURITY_ALLOW_UNSAFE_HTML` | `false`        | HTMLサニタイゼーションを無効化             |
 
+#### メールアドレスのプレースホルダ
+
+`email.from` および `email.reply_to` フィールドでは、以下のプレースホルダが利用可能です（大文字小文字を区別しません）：
+
+- `{report_id}`: レポートID全体（例: `report-20240101-120000`）
+- `{timestamp}`: タイムスタンプ部分（例: `20240101-120000`）
+- `{date}`: 日付部分（例: `20240101`）
+- `{time}`: 時刻部分（例: `120000`）
+
+使用例：
+```yaml
+email:
+  from: "abuse+{report_id}@example.com"    # → abuse+report-20240101-120000@example.com
+  reply_to: "reply-{timestamp}@example.com" # → reply-20240101-120000@example.com
+````
+
+**重要**: IMAP/SMTP
+URIの認証情報（ユーザー名・パスワード）にはプレースホルダを使用できません。サーバー認証には固定値のみが使用されます。
 
 ## 3. 参照
 

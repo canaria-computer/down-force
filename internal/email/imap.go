@@ -20,6 +20,7 @@ import (
 )
 
 // parseIMAPURI parses an IMAP URI in the format: imap://username:password@host:port
+// Does NOT support placeholders - authentication credentials must be static values
 // Only validates basic URI structure. Does not perform consistency checks (e.g., password with secure: None).
 // Returns: host, port, username, password, error
 func parseIMAPURI(uri string) (string, int, string, string, error) {

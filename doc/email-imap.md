@@ -10,7 +10,8 @@
 - IMAPサーバーへの下書き保存
 - ターミナルでのプレビュー表示
 
-**デフォルト動作**: フラグを指定しない場合、`.eml`ファイルのエクスポートとIMAP保存の両方を実行します。
+**デフォルト動作**:
+フラグを指定しない場合、`.eml`ファイルのエクスポートとIMAP保存の両方を実行します。
 
 ## IMAP URI形式
 
@@ -20,26 +21,60 @@ IMAP接続には、HTTPSと同様の非公式標準URI形式を使用します�
 imap://username:password@host:port
 ```
 
+**注意**:
+ユーザー名やパスワードに`@`などの特殊文字が含まれる場合は、パーセントエンコーディングが必要です。
+
+### パーセントエンコーディング
+
+RFC 2396により、URIの予約文字（reserved
+characters）は、文字列の一部として使用する場合にエンコードが必要です。
+
+**特に注意が必要な文字**:
+
+- `@` → `%40`
+- `:` → `%3A`
+- `/` → `%2F`
+- `?` → `%3F`
+- `#` → `%23`
+- `[` → `%5B`
+- `]` → `%5D`
+
+**例**: ユーザー名が`user@example.com`の場合
+
+```
+# 誤り（@が2つあり、どちらがユーザー情報とホストの区切りか判別不可）
+imap://user@example.com:password@imap.example.com:993
+
+# 正しい（ユーザー名の@を%40にエンコード）
+imap://user%40example.com:password@imap.example.com:993
+```
+
 ### URI形式の例
 
 #### Gmail
+
 ```
-imap://user@gmail.com:app-password@imap.gmail.com:993
+# ユーザー名の@を%40にエンコード
+imap://user%40gmail.com:app-password@imap.gmail.com:993
 ```
 
 **注意**: Gmailを使用する場合は、アプリパスワードが必要です。
+
 1. Googleアカウントの2段階認証を有効化
 2. [アプリパスワード](https://myaccount.google.com/apppasswords)を生成
-3. 生成されたパスワードをURI
 
-に使用
+3. 生成されたパスワードをURIに使用（16文字のアプリパスワードはそのまま使用可能）
 
 #### Outlook / Microsoft 365
+
 ```
-imap://user@outlook.com:password@outlook.office365.com:993
+# ユーザー名の@を%40にエンコード
+
+imap://user%40outlook.com:password@outlook.office365.com:993
 ```
 
 #### 自己ホストDovecot
+
 ```
 imap://admin:secretpass@mail.example.com:993
 ```
@@ -49,11 +84,13 @@ imap://admin:secretpass@mail.example.com:993
 `down-force`は以下のURI形式の基本的な検証のみを実施します：
 
 - **スキーマ**: `imap://`または`imaps://`であること
+
 - **ホスト名**: ホスト名が存在すること
 - **ポート**: ポート番号が数値であること（デフォルト: 993）
 - **認証情報**: ユーザー名とパスワードが含まれていること
 
 **整合性チェックは実施しません**：
+
 - `secure: None`設定時にパスワードが設定されている
 - ポート番号とセキュリティ設定の不整合（例: ポート143でSSL指定）
 
@@ -91,7 +128,8 @@ down-force email draft --upload --ignore-tls-errors
 
 ### RFC 6154 SPECIAL-USE属性
 
-`down-force`は、RFC 6154で定義されたSPECIAL-USE属性を使用して`\Drafts`メールボックスを自動検出します：
+`down-force`は、RFC
+6154で定義されたSPECIAL-USE属性を使用して`\Drafts`メールボックスを自動検出します：
 
 1. `LIST`コマンドで全メールボックスをSPECIAL-USE属性付きで取得
 2. `\Drafts`属性を持つメールボックスを検索
@@ -130,7 +168,7 @@ email:
     uri: "imap://user@example.com:password@imap.example.com:993"
     secure: "SSL"
     draft_folder: "INBOX.Drafts"
-    timeout: 60  # 秒単位（デフォルト: 30）
+    timeout: 60 # 秒単位（デフォルト: 30）
 ```
 
 ### 環境変数でのオーバーライド
@@ -155,8 +193,9 @@ down-force email draft --upload --imap-timeout 120
 
 ```yaml
 email:
+  from: "abuse@example.com" # プレースホルダ対応: abuse+{report_id}@example.com
   imap:
-    uri: "imap://user@example.com:password@imap.example.com:993"
+    uri: "imap://user%40example.com:password@imap.example.com:993" # @を%40にエンコード
     secure: "SSL"
 ```
 
@@ -164,19 +203,30 @@ email:
 
 ```yaml
 email:
+  from: "abuse+{report_id}@example.com" # プレースホルダでレポートIDを埋め込み
+  reply_to: "" # 未指定の場合はReply-Toヘッダーをセットしない
+
   imap:
-    uri: "imap://user@example.com:password@imap.example.com:993"
+    uri: "imap://user%40example.com:password@imap.example.com:993" # @を%40にエンコード
     secure: "SSL"
     draft_folder: "INBOX.Drafts"
     timeout: 30
   smtp:
-    uri: "smtp://user@example.com:password@smtp.example.com:587"
+    uri: "smtp://user%40example.com:password@smtp.example.com:587" # @を%40にエンコード
     secure: "STARTTLS"
-  mime_type: "multipart/alternative"
+  mime_ype: "multipart/alternative"
+
   security:
     ignore_tls_errors: false
     allow_unsafe_html: false
 ```
+
+**重要**:
+
+- IMAP/SMTP
+  URIの認証情報（ユーザー名・パスワード）では**プレースホルダは使用できません**
+- プレースホルダは`email.from`および`email.reply_to`フィールドでのみ使用可能です
+- レポートごとに異なるメールアドレスを使用したい場合は、`email.from`に`abuse+{report_id}@example.com`などを設定してください
 
 ## 使用例
 
@@ -222,6 +272,7 @@ IMAP authentication failed: authentication failed
 ```
 
 **解決方法**:
+
 - ユーザー名とパスワードを確認
 - Gmailの場合、アプリパスワードを使用しているか確認
 - 2段階認証が有効になっているか確認
@@ -233,8 +284,10 @@ Failed to connect to IMAP server: dial tcp: i/o timeout
 ```
 
 **解決方法**:
+
 - ホスト名とポート番号を確認
 - ファイアウォールでポート993が開放されているか確認
+
 - `--imap-timeout`フラグでタイムアウトを延長
 
 ### TLS証明書エラー
@@ -244,6 +297,7 @@ Failed to connect to IMAP server: x509: certificate signed by unknown authority
 ```
 
 **解決方法**:
+
 - 開発環境の場合: `--ignore-tls-errors`フラグを使用
 - 本番環境の場合: 証明書の有効性を確認し、正しいCA証明書をインストール
 
@@ -253,16 +307,56 @@ Failed to connect to IMAP server: x509: certificate signed by unknown authority
 No Drafts mailbox found, creating fallback: Drafts-down-force
 ```
 
-**説明**: これは通常の動作です。`Drafts-down-force`メールボックスが自動作成され、次回以降はこのメールボックスが使用されます。
+**説明**:
+これは通常の動作です。`Drafts-down-force`メールボックスが自動作成され、次回以降はこのメールボックスが使用されます。
 
 ## 設定の初期化
 
-初回設定には`config init`コマンドを使用できます：
+プレースホルダ機能
 
-```bash
-down-force config init
+**重要**:
+プレースホルダは`email.from`と`email.reply_to`フィールドでのみ使用可能です。IMAP/SMTP
+URIの認証情報では使用できません。
+
+### 利用可能なプレースホルダ
+
+- `{report_id}` - レポートディレクトリ名全体（例: `report-20240101-120000`）
+- `{timestamp}` - タイムスタンプ部分（例: `20240101-120000`）
+- `{date}` - 日付部分（例: `20240101`）
+- `{time}` - 時刻部分（例: `120000`）
+
+プレースホルダは大文字小文字を区別しません（`{REPORT_ID}`も使用可能）。
+
+### 使用例
+
+```yaml
+email:
+  from: "abuse+{report_id}@example.com"
+  # レポート report-20240101-120000 の場合
+  # → abuse+report-20240101-120000@example.com
+
+  reply_to: "noreply-{date}@example.com"
+  # → noreply-20240101@example.com
 ```
 
+**安全性**:
+
+- プレースホルダ展開後、メールアドレスの妥当性を自動検証（RFC 5322準拠）
+
+- 未解決のプレースホルダがある場合はエラー
+- 不正な文字を含む場合はメール送信前にエラー
+
+詳細は[app-behavior-config.md](app-behavior-config.md)を参照してください。
+
+## 環境変数マッピング
+
+| YAML設定キー           | 環境変数                   | デフォルト値 |
+| ---------------------- | -------------------------- | ------------ |
+| `email.from`           | `DOWNFORCE_EMAIL_FROM`     | -            |
+| `email.reply_to`       | `DOWNFORCE_EMAIL_REPLY_TO` | -            |
+| down-force config init |                            |              |
+
+```
 対話的なプロンプトに従って、IMAP/SMTP設定を入力してください。
 
 ## 環境変数マッピング
@@ -280,3 +374,4 @@ down-force config init
 - [RFC 3501: IMAP4rev1](https://datatracker.ietf.org/doc/html/rfc3501)
 - [RFC 6154: IMAP LIST Extension for Special-Use Mailboxes](https://datatracker.ietf.org/doc/html/rfc6154)
 - [go-imap/v2 Documentation](https://pkg.go.dev/github.com/emersion/go-imap/v2)
+```

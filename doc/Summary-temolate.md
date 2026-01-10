@@ -1,8 +1,9 @@
 # Phishing Report
-Report ID: ${REPORT_ID}
-Created At: ${GENERATED_AT_UTC}
+
+Report ID: ${REPORT_ID} Created At: ${GENERATED_AT_UTC}
 
 ## Target Information
+
 - Impersonated Brand: ${BRAND}
 - Legitimate Domain: ${LEGITIMATE_DOMAIN}
 - Legitimate URL: ${LEGITIMATE_URL}
@@ -13,18 +14,21 @@ Created At: ${GENERATED_AT_UTC}
   - IPv6:
     - ${DOMAIN_IPV6}
 - Phishing Site Infrastructure & Redirect Chain
-- 1. URL: ${EACH_URL}
-   - DNS Resolution
-     - A: ${DNS_A_RECORDS}
-     - AAAA: ${DNS_AAAA_RECORDS}
-     - HTTPS: ${DNS_HTTPS_RECORDS_IF_AVAILABLE}
-     - SVCB: ${DNS_SVCB_RECORDS_IF_AVAILABLE}
-     - ASN: ${ASN}
-     - ISP: ${ISP}
-     - Hosting Provider: ${HOSTING_PROVIDER}
-- 2. ...
+-
+  1. URL: ${EACH_URL}
+  - DNS Resolution
+    - A: ${DNS_A_RECORDS}
+    - AAAA: ${DNS_AAAA_RECORDS}
+    - HTTPS: ${DNS_HTTPS_RECORDS_IF_AVAILABLE}
+    - SVCB: ${DNS_SVCB_RECORDS_IF_AVAILABLE}
+    - ASN: ${ASN}
+    - ISP: ${ISP}
+    - Hosting Provider: ${HOSTING_PROVIDER}
+-
+  2. ...
 
 ## Access & Testing Details
+
 - Timestamp: ${ACCESS_TIMESTAMP}
 - Access From: ${ACCESS_IPV4} / ${ACCESS_IPV6}
 - Location: ${ACCESS_LOCATION}
@@ -41,11 +45,10 @@ Created At: ${GENERATED_AT_UTC}
 - Evidence
   - Screenshots: ${SCREENSHOT_COUNT} files captured
   - HAR Files: ${HAR_COUNT} network traces available
-  - Initial HTML: ${HTML_COUNT} source files preserved  
+  - Initial HTML: ${HTML_COUNT} source files preserved
 
 ## Information Sharing & Consent
 
-Third-party sharing: Agree
-Identity disclosure (third parties): Agree
-Site owner notification: Agree
-Identity disclosure (site owner): ${CONSENT_IDENTITY_SITE_OWNER}
+Third-party sharing: Agree Identity disclosure (third parties): Agree Site owner
+notification: Agree Identity disclosure (site owner):
+${CONSENT_IDENTITY_SITE_OWNER}

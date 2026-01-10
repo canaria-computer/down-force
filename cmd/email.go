@@ -313,7 +313,7 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 			return
 		}
 
-		// Connect to IMAP server
+		// Connect to IMAP server (authentication credentials only, no placeholders)
 		client, err := email.ConnectIMAP(cfg.Email.IMAP, effectiveIgnoreTLS, emailIMAPTimeout)
 		if err != nil {
 			log.Errorf("Failed to connect to IMAP server: %v", err)
