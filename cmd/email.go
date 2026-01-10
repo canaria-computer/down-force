@@ -26,6 +26,9 @@ var (
 	emailIgnoreTLSErrors bool
 	emailAllowUnsafeHTML bool
 
+	// IMAP timeout override flag
+	emailIMAPTimeout int
+
 	// Flags for draft subcommand
 	emailDraftUpload    bool
 	emailDraftExport    bool
@@ -206,6 +209,10 @@ func init() {
 	emailCmd.PersistentFlags().BoolVar(&emailAllowUnsafeHTML, "allow-unsafe-html", false,
 		"Allow unsafe HTML embedding without sanitization (DEVELOPMENT ONLY - XSS risk)")
 
+	// IMAP timeout override flag
+	emailCmd.PersistentFlags().IntVar(&emailIMAPTimeout, "imap-timeout", 0,
+		"IMAP connection timeout in seconds (default: uses config value or 30s)")
+
 	// Draft subcommand flags
 	emailDraftCmd.Flags().BoolVar(&emailDraftUpload, "upload", false,
 		"Upload draft to IMAP Drafts folder")
@@ -245,12 +252,13 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 
 	log.Infof("Using report directory: %s", reportDir)
 
-	// Determine output mode (default to preview if none specified)
+	// Determine output mode (default to export + upload if none specified)
 	if !emailDraftUpload && !emailDraftExport && !emailDraftPreview {
-		emailDraftPreview = true
+		emailDraftExport = true
+		emailDraftUpload = true
 	}
 
-	// Validate that only one mode is selected
+	// Validate that only one mode is selected (unless default behavior)
 	modeCount := 0
 	if emailDraftUpload {
 		modeCount++
@@ -262,12 +270,9 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		modeCount++
 	}
 
-	if modeCount > 1 {
-		log.Fatal("Error: Only one output mode can be specified (--upload, --export, or --preview)")
+	if modeCount > 2 {
+		log.Fatal("Error: Only one or two output modes can be specified")
 	}
-
-	// Determine email format
-	includeHTML := !emailDraftPlainText
 
 	// Load report content
 	reportContent, err := email.LoadReportContent(reportDir)
@@ -275,45 +280,81 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 		log.Fatalf("Failed to load report content: %v", err)
 	}
 
-	// Execute based on selected mode
+	// Build email message (needed for both export and upload)
+	includeHTML := !emailDraftPlainText
+	msg, err := email.BuildEmailMessage(reportContent, includeHTML, emailDraftExport)
+	if err != nil {
+		log.Fatalf("Failed to build email message: %v", err)
+	}
+
+	// Execute based on selected mode(s)
+	if emailDraftExport {
+		log.Info("Exporting draft as .eml file...")
+		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
+		
+		if err := saveEmlFile(msg, reportDir); err != nil {
+			log.Errorf("Failed to save .eml file: %v", err)
+		} else {
+			log.Info("Draft exported successfully")
+		}
+	}
+
 	if emailDraftUpload {
 		log.Info("Uploading draft to IMAP Drafts folder...")
 		log.Infof("TLS Error Handling: %v", effectiveIgnoreTLS)
-		displayEmailPreview(string(reportContent.Body))
 
-		// Build email message for upload
-		msg, err := email.BuildEmailMessage(reportContent, includeHTML, emailDraftExport)
+		// Validate IMAP configuration
+		if cfg.Email.IMAP.URI == "" {
+			log.Error("IMAP URI is not configured")
+			log.Info("Please configure IMAP settings using:")
+			log.Info("  down-force config init")
+			log.Info("Or set environment variable:")
+			log.Info("  export DOWNFORCE_EMAIL_IMAP_URI='imap://user:pass@imap.example.com:993'")
+			return
+		}
+
+		// Connect to IMAP server
+		client, err := email.ConnectIMAP(cfg.Email.IMAP, effectiveIgnoreTLS, emailIMAPTimeout)
 		if err != nil {
-			log.Fatalf("Failed to build email message: %v", err)
+			log.Errorf("Failed to connect to IMAP server: %v", err)
+			log.Info("Check your IMAP configuration in ~/.config/down-force/config.yaml")
+			return
 		}
+		defer func() {
+			if err := client.Close(); err != nil {
+				log.Warnf("Failed to close IMAP connection: %v", err)
+			}
+		}()
 
-		// TODO: Implement IMAP upload with security settings
-		_ = msg // Suppress unused variable error until implemented
-		log.Warn("IMAP upload not yet implemented")
-	} else if emailDraftExport {
-		log.Info("Exporting draft as .eml file...")
-		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		displayEmailPreview(string(reportContent.Body))
-
-		// Build email message for export
-		msg, err := email.BuildEmailMessage(reportContent, includeHTML, emailDraftExport)
+		// Find or create Drafts mailbox
+		draftFolder, err := email.FindOrCreateDraftMailbox(client, cfg.Email.IMAP.DraftFolder)
 		if err != nil {
-			log.Fatalf("Failed to build email message: %v", err)
+			log.Errorf("Failed to find or create Drafts mailbox: %v", err)
+			return
 		}
 
-		if err := saveEmlFile(msg, reportDir); err != nil {
-			log.Error("Failed to save .eml file: %v", err)
+		// Upload draft message
+		if err := email.UploadDraftMessage(client, msg, draftFolder); err != nil {
+			log.Errorf("Failed to upload draft message: %v", err)
+			return
 		}
-	} else if emailDraftPreview {
+
+		log.Info("Draft uploaded successfully to IMAP server")
+
+		// Logout
+		if err := client.Logout().Wait(); err != nil {
+			log.Warnf("IMAP logout warning: %v", err)
+		}
+	}
+
+	if emailDraftPreview {
 		log.Info("Displaying email preview...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
 		displayEmailPreview(string(reportContent.Body))
-
-		// We don't need to build the full email object for just previewing the markdown
 	}
 
 	if emailDraftPlainText {
-		log.Info("Generating plain-text only format")
+		log.Info("Generated plain-text only format")
 	}
 }
 

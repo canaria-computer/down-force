@@ -82,6 +82,7 @@ email:
     uri: "imap://user@example.com:password@imap.example.com:993"
     secure: "STARTTLS" # "None", "SSL", "STARTTLS"
     draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
+    timeout: 30 # 秒 (IMAP接続タイムアウト、CLIフラグで上書き可能)
   smtp:
     uri: "smtp://user@example.com:password@smtp.example.com:587"
     secure: "STARTTLS" # "None", "SSL", "STARTTLS"  
@@ -154,10 +155,14 @@ CI/CDパイプラインやコンテナ環境での利用を想定し、すべて
 
 ### Email セキュリティ
 
-| YAMLキー                           | 環境変数                                     | デフォルト | 説明                           |
-| ---------------------------------- | -------------------------------------------- | ---------- | ------------------------------ |
-| `email.security.ignore_tls_errors` | `DOWNFORCE_EMAIL_SECURITY_IGNORE_TLS_ERRORS` | `false`    | TLS証明書検証をスキップ        |
-| `email.security.allow_unsafe_html` | `DOWNFORCE_EMAIL_SECURITY_ALLOW_UNSAFE_HTML` | `false`    | HTMLサニタイゼーションを無効化 |
+| YAMLキー                           | 環境変数                                     | デフォルト     | 説明                           |
+| ---------------------------------- | -------------------------------------------- | -------------- | ------------------------------ |
+| `email.imap.uri`                   | `DOWNFORCE_EMAIL_IMAP_URI`                   | -              | IMAP接続URI                    |
+| `email.imap.secure`                | `DOWNFORCE_EMAIL_IMAP_SECURE`                | -              | IMAP暗号化方式                 |
+| `email.imap.draft_folder`          | `DOWNFORCE_EMAIL_IMAP_DRAFT_FOLDER`          | `INBOX.Drafts` | IMAP下書きフォルダ             |
+| `email.imap.timeout`               | `DOWNFORCE_EMAIL_IMAP_TIMEOUT`               | `30`           | IMAP接続タイムアウト（秒）     |
+| `email.security.ignore_tls_errors` | `DOWNFORCE_EMAIL_SECURITY_IGNORE_TLS_ERRORS` | `false`        | TLS証明書検証をスキップ        |
+| `email.security.allow_unsafe_html` | `DOWNFORCE_EMAIL_SECURITY_ALLOW_UNSAFE_HTML` | `false`        | HTMLサニタイゼーションを無効化 |
 
 
 ## 3. 参照

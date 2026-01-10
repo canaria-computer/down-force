@@ -42,15 +42,15 @@ output:
 reporter:
   # 組織情報 (XARF: ReporterInfo)
   organization:
-    name: ""   # 例: "Your Organization"
+    name: "" # 例: "Your Organization"
     domain: "" # 例: "example.com"
-    email: ""  # 例: "abuse-report@example.com"
+    email: "" # 例: "abuse-report@example.com"
 
   # 連絡先担当者 (XARF: ReporterContact)
   contact:
-    name: ""   # 例: "Incident Responder"
-    email: ""  # 例: "contact@example.com"
-    phone: ""  # 例: "+1 234 567 8900"
+    name: "" # 例: "Incident Responder"
+    email: "" # 例: "contact@example.com"
+    phone: "" # 例: "+1 234 567 8900"
 
   # 同意・開示設定 (Report.md の法的文言/同意フラグ等に反映)
   # これらはデフォルトですべてfalseです。通知や共有を行う場合はtrueに設定してください。
@@ -67,6 +67,7 @@ email:
     uri: "" # 例: "imap://user@example.com:password@imap.example.com:993"
     secure: "" # "None", "SSL", "STARTTLS"
     draft_folder: "INBOX.Drafts" # "Auto": RFC 6154 IMAP SPECIAL-USE でセットする。手動も可能
+    timeout: 30 # 秒 (IMAP接続タイムアウト、CLIフラグで上書き可能)
   smtp:
     uri: "" # 例: "smtp://user@example.com:password@smtp.example.com:587"
     secure: "" # "None", "SSL", "STARTTLS"

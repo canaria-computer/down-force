@@ -101,6 +101,7 @@ type IMAPConfig struct {
 	URI         string `koanf:"uri"`
 	Secure      string `koanf:"secure"`
 	DraftFolder string `koanf:"draft_folder"`
+	Timeout     int    `koanf:"timeout"` // Connection timeout in seconds (default: 30)
 }
 
 type SMTPConfig struct {
@@ -161,6 +162,7 @@ func DefaultConfig() *AppConfig {
 		Email: EmailConfig{
 			IMAP: IMAPConfig{
 				DraftFolder: "INBOX.Drafts", // Kept as requested
+				Timeout:     30,              // Default timeout: 30 seconds
 			},
 			SMTP: SMTPConfig{
 				// Defaults removed
