@@ -15,7 +15,6 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
-	"io"
 	"net"
 	"net/netip"
 	"net/url"
@@ -113,7 +112,7 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 
 	reportID := generateReportID(cfg.ReportID)
 	reportDir := getReportDir(reportID)
-	
+
 	if err := os.MkdirAll(reportDir, dirPermissions); err != nil {
 		log.Fatalf("Failed to create report directory: %v", err)
 	}
@@ -189,24 +188,24 @@ func getReportDir(reportID string) string {
 func base58Encode(data []byte) string {
 	// Simple Base58 encoding using Bitcoin alphabet
 	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
-	
+
 	// Convert to big integer
 	var num uint64
 	for _, b := range data {
 		num = num*256 + uint64(b)
 	}
-	
+
 	if num == 0 {
 		return string(alphabet[0])
 	}
-	
+
 	// Encode
 	var encoded []byte
 	for num > 0 {
 		encoded = append([]byte{alphabet[num%58]}, encoded...)
 		num /= 58
 	}
-	
+
 	return string(encoded)
 }
 
@@ -830,26 +829,6 @@ func init() {
 	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
 	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", -1, "Idle timeout in seconds (overrides config)")
 	liteCmd.Flags().IntVar(&overallTimeout, "timeout", -1, "Overall page load timeout in seconds (overrides config)")
-}
-
-// copyFile copies a file from src to dst with specified permissions
-func copyFile(src, dst string, perm os.FileMode) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	if _, err := io.Copy(out, in); err != nil {
-		return err
-	}
-	return out.Close()
 }
 
 // createEvidenceSnapshot creates a snapshot of the evidence config with report_id included
