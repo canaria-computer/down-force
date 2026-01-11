@@ -103,3 +103,6 @@ $RECYCLE.BIN/
 # Application generated files
 evidence.yaml
 screenshot.*
+Report.md
+report.eml
+evidence.snapshot.yaml

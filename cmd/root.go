@@ -10,6 +10,7 @@ import (
 
 var (
 	cfgFile string
+	debug   bool
 )
 
 var rootCmd = &cobra.Command{
@@ -18,6 +19,12 @@ var rootCmd = &cobra.Command{
 	Long:    `down-force is a CLI tool designed to automate the process of collecting evidence of phishing attacks.`,
 	Version: version,
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
+		// Set log level based on debug flag
+		if debug {
+			log.SetLevel(log.DebugLevel)
+			log.Debug("Debug mode enabled")
+		}
+
 		configCommands := map[string]bool{
 			"config":          true,
 			"config init":     true,
@@ -46,4 +53,6 @@ func init() {
 	rootCmd.SetVersionTemplate(`{{printf "%s %s\n" .Name .Version}}`)
 
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config-file", "", "Application config file path (default: ~/.config/down-force/config.yaml)")
+	rootCmd.PersistentFlags().BoolVarP(&debug, "debug", "d", false, "Enable debug/verbose output")
+	rootCmd.PersistentFlags().BoolVar(&debug, "verbose", false, "Enable debug/verbose output (alias for --debug)")
 }

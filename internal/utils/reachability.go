@@ -12,12 +12,12 @@ import (
 )
 
 const (
-	maxRetryAttempts     = 6
-	initialRetryDelay    = 1 * time.Second
-	maxRetryDelay        = 8 * time.Second
-	requestTimeout       = 20 * time.Second
-	dialTimeout          = 10 * time.Second
-	tlsHandshakeTimeout  = 20 * time.Second
+	maxRetryAttempts      = 6
+	initialRetryDelay     = 1 * time.Second
+	maxRetryDelay         = 8 * time.Second
+	requestTimeout        = 20 * time.Second
+	dialTimeout           = 10 * time.Second
+	tlsHandshakeTimeout   = 20 * time.Second
 	responseHeaderTimeout = 20 * time.Second
 )
 
@@ -81,7 +81,11 @@ func attemptRequest(client *http.Client, targetURL, userAgent string) error {
 	if err != nil {
 		return err
 	}
-	defer resp.Body.Close()
+	defer func() {
+		if err := resp.Body.Close(); err != nil {
+			log.Warn("Failed to close response body", "error", err)
+		}
+	}()
 
 	return nil
 }
@@ -92,6 +96,6 @@ func calculateBackoff(attempt int) time.Duration {
 	// 2^(attempt-1) with bit shifting for efficiency
 	multiplier := 1 << (attempt - 1)
 	backoff := time.Duration(multiplier) * initialRetryDelay
-	
+
 	return min(backoff, maxRetryDelay)
 }

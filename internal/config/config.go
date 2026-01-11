@@ -23,11 +23,11 @@ const (
 
 // EvidenceConfig represents the structure of evidence.yaml.
 type EvidenceConfig struct {
-	Version    string           `yaml:"version" json:"version"`
-	ReportID   string           `yaml:"report_id,omitempty" json:"report_id,omitempty"`
-	Target     TargetConfig     `yaml:"target" json:"target"`
+	Version    string            `yaml:"version" json:"version"`
+	ReportID   string            `yaml:"report_id,omitempty" json:"report_id,omitempty"`
+	Target     TargetConfig      `yaml:"target" json:"target"`
 	UserAgents []UserAgentConfig `yaml:"user_agents" json:"user_agents"`
-	Notes      string           `yaml:"notes,omitempty" json:"notes,omitempty"`
+	Notes      string            `yaml:"notes,omitempty" json:"notes,omitempty"`
 }
 
 // TargetConfig represents target site information
@@ -40,7 +40,7 @@ type TargetConfig struct {
 
 // ScreenConfig represents screen configuration compatible with devices.Screen
 type ScreenConfig struct {
-	DevicePixelRatio float64        `yaml:"device_pixel_ratio,omitempty" json:"device_pixel_ratio,omitempty"`
+	DevicePixelRatio float64          `yaml:"device_pixel_ratio,omitempty" json:"device_pixel_ratio,omitempty"`
 	Horizontal       ScreenSizeConfig `yaml:"horizontal,omitempty" json:"horizontal,omitempty"`
 	Vertical         ScreenSizeConfig `yaml:"vertical,omitempty" json:"vertical,omitempty"`
 }
@@ -109,8 +109,6 @@ func (ua *UserAgentConfig) ToDeviceEmulation() devices.Device {
 			}
 		}
 	}
-
-
 
 	return dev
 }
@@ -273,11 +271,17 @@ func isValidDirectoryName(name string) bool {
 		return false
 	}
 	for _, r := range name {
-		if !((r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-') {
-			return false
+		if isValidChar(r) {
+			continue
 		}
+		return false
 	}
 	return true
+}
+
+// isValidChar checks if a rune is a valid character for directory names
+func isValidChar(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' || r == '-'
 }
 
 // CompleteConfig fills in missing device information from builtin profiles

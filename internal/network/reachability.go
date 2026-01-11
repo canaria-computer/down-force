@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/charmbracelet/log"
 )
 
 // ReachabilityResult represents the result of reachability checks
@@ -88,7 +90,11 @@ func checkTCP(host, port string, timeout time.Duration) bool {
 	if err != nil {
 		return false
 	}
-	conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Warnf("Error closing TCP connection: %v", err)
+		}
+	}()
 	return true
 }
 
@@ -102,9 +108,12 @@ func checkTLS(host, port string, timeout time.Duration) (bool, string) {
 	if err != nil {
 		return false, err.Error()
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Warnf("Error closing TLS connection: %v", err)
+		}
+	}()
 
-	// Verify certificate
 	err = conn.VerifyHostname(host)
 	if err != nil {
 		return false, err.Error()
@@ -136,15 +145,17 @@ func checkHTTP(targetURL string, timeout time.Duration) (*httpResult, error) {
 		return nil, err
 	}
 
-	// Use a common user agent
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Linux; Android 10; Google Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Firefox/121.0 Mobile Safari/537.36")
 
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, err
 	}
-	defer resp.Body.Close()
-
+	defer func() {
+		if cerr := resp.Body.Close(); cerr != nil {
+			log.Warnf("Error closing response body: %v", cerr)
+		}
+	}()
 	result := &httpResult{
 		statusCode: resp.StatusCode,
 		finalURL:   resp.Request.URL.String(),

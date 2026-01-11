@@ -215,7 +215,7 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 				Value(&opts.Brand).
 				Validate(func(s string) error {
 					if s == "" {
-						return fmt.Errorf("Brand name is required")
+						return fmt.Errorf("brand name is required")
 					}
 					return nil
 				}),
@@ -227,7 +227,7 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 				Value(&opts.LegitimateDomain).
 				Validate(func(s string) error {
 					if s == "" {
-						return fmt.Errorf("Legitimate domain is required")
+						return fmt.Errorf("legitimate domain is required")
 					}
 					return nil
 				}),
@@ -255,7 +255,7 @@ func runInteractiveForm() (config.TemplateOptions, error) {
 				Value(&selectedDevices).
 				Validate(func(selected []string) error {
 					if len(selected) == 0 {
-						return fmt.Errorf("At least one device profile is required")
+						return fmt.Errorf("at least one device profile is required")
 					}
 					return nil
 				}),

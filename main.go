@@ -1,6 +1,5 @@
 /*
 Copyright © 2025 canaria-computer
-
 */
 package main
 

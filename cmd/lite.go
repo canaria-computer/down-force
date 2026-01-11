@@ -8,12 +8,13 @@ package cmd
 import (
 	"bytes"
 	"context"
-	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
+	"image/png"
 	"net"
 	"net/netip"
 	"net/url"
@@ -98,8 +99,7 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 
 	if err := performPreflightChecks(cfg.Target.URL, cfg.UserAgents); err != nil {
-		log.Errorf("❌ Preflight check failed: %v", err)
-		log.Warn("Continuing anyway as the issue may be transient...")
+		log.Fatalf("❌ Preflight check failed: %v", err)
 	}
 
 	accessInfo, err := utils.GetAccessInfo(false)
@@ -111,13 +111,23 @@ func executeLiteCollection(confPath string, isInteractive bool, browserPath stri
 	}
 
 	reportID := generateReportID(cfg.ReportID)
-	if err := os.MkdirAll(reportID, dirPermissions); err != nil {
+	reportDir := getReportDir(reportID)
+
+	if err := os.MkdirAll(reportDir, dirPermissions); err != nil {
 		log.Fatalf("Failed to create report directory: %v", err)
 	}
-	log.Info("Report directory created", "path", reportID)
+	log.Info("Report directory created", "path", reportDir, "id", reportID)
 
-	processUserAgents(cfg.Target.URL, cfg.UserAgents, reportID, isInteractive, browserPath, accessInfo)
-	generateReport(reportID, cfg, accessInfo, cfg.Target.URL)
+	// Create evidence snapshot with report_id
+	snapshotPath := filepath.Join(reportDir, "evidence.snapshot.yaml")
+	if err := createEvidenceSnapshot(cfg, reportID, snapshotPath); err != nil {
+		log.Warn("Failed to create evidence snapshot", "error", err)
+	} else {
+		log.Info("Created evidence snapshot", "path", snapshotPath)
+	}
+
+	processUserAgents(cfg.Target.URL, cfg.UserAgents, reportDir, isInteractive, browserPath, accessInfo)
+	generateReport(reportDir, cfg, accessInfo, cfg.Target.URL, reportID)
 
 	log.Info("All processing completed")
 }
@@ -136,7 +146,7 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 				log.Info("Domain status verified", "status", status.String())
 
 				if status.ShouldAbort() {
-					return fmt.Errorf("Critical Domain Status: %s. The domain is likely inactive", status.String())
+					return fmt.Errorf("critical domain status: %s. the domain is likely inactive", status.String())
 				}
 			}
 		}
@@ -148,24 +158,58 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 	}
 
 	if err := utils.CheckReachability(targetURL, checkUA); err != nil {
-		return fmt.Errorf("Target URL %s is unreachable. Aborting", targetURL)
+		return fmt.Errorf("target URL %s is unreachable. aborting", targetURL)
 	}
 
 	return nil
 }
 
-// generateReportID creates a unique report ID from config or timestamp.
+// generateReportID creates a unique report ID from config or UNIX timestamp.
+// Returns Report ID without "report-" prefix.
 func generateReportID(configReportID string) string {
 	if configReportID != "" {
-		return configReportID
+		// Remove "report-" prefix if present (for compatibility)
+		return strings.TrimPrefix(configReportID, "report-")
 	}
 
-	ts := time.Now().Format("20060102-150405")
-	encoded := base64.RawURLEncoding.EncodeToString([]byte(ts))
-	return fmt.Sprintf("report-%s", encoded)
+	// Generate Base58-encoded UNIX timestamp
+	ts := time.Now().Unix()
+	tsBytes := make([]byte, 8)
+	binary.BigEndian.PutUint64(tsBytes, uint64(ts))
+	return base58Encode(tsBytes)
 }
 
-func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportID string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
+// getReportDir creates directory name from Report ID
+func getReportDir(reportID string) string {
+	return fmt.Sprintf("report-%s", reportID)
+}
+
+// base58Encode encodes bytes to Base58 string
+func base58Encode(data []byte) string {
+	// Simple Base58 encoding using Bitcoin alphabet
+	const alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+	// Convert to big integer
+	var num uint64
+	for _, b := range data {
+		num = num*256 + uint64(b)
+	}
+
+	if num == 0 {
+		return string(alphabet[0])
+	}
+
+	// Encode
+	var encoded []byte
+	for num > 0 {
+		encoded = append([]byte{alphabet[num%58]}, encoded...)
+		num /= 58
+	}
+
+	return string(encoded)
+}
+
+func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, reportDir string, isInteractive bool, browserPath string, accessInfo *utils.AccessInfo) {
 	log.Info("Starting processing", "target", targetURL, "interactive", isInteractive)
 
 	var successCount int
@@ -174,7 +218,7 @@ func processUserAgents(targetURL string, userAgents []config.UserAgentConfig, re
 	for _, ua := range userAgents {
 		log.Info("Processing User Agent", "name", ua.Name)
 
-		uaDir := filepath.Join(reportID, ua.Name)
+		uaDir := filepath.Join(reportDir, ua.Name)
 		if err := os.MkdirAll(uaDir, dirPermissions); err != nil {
 			log.Errorf("Failed to create UA directory %s: %v", uaDir, err)
 			failureCount++
@@ -293,7 +337,9 @@ func initializeBrowser(browserPath string, headless bool) (*rod.Browser, *rod.Pa
 
 	page, err := stealth.Page(browser)
 	if err != nil {
-		browser.Close()
+		if closeErr := browser.Close(); closeErr != nil {
+			log.Warnf("failed to close browser during cleanup: %v", closeErr)
+		}
 		return nil, nil, fmt.Errorf("failed to create stealth page: %w", err)
 	}
 
@@ -313,7 +359,7 @@ func navigateAndSetup(page *rod.Page, targetURL string, ua config.UserAgentConfi
 	}
 
 	// Double check user agent if it was overridden in config but not in device profile
-	// (ToDeviceEmulation should handle this, but explicit check ensures config precedence if needed, 
+	// (ToDeviceEmulation should handle this, but explicit check ensures config precedence if needed,
 	// though ToDeviceEmulation implementation already prefers UA string from config)
 
 	log.Info("Waiting for page load...")
@@ -419,10 +465,25 @@ func saveScreenshot(data []byte, targetURL string, userAgent string, outputDir s
 		if err != nil {
 			return fmt.Errorf("failed to add header: %w", err)
 		}
+
 	}
 
 	outputPath := filepath.Join(outputDir, "screenshot.png")
-	if err := imaging.Save(finalImage, outputPath); err != nil {
+	file, err := os.Create(outputPath)
+	if err != nil {
+		return fmt.Errorf("failed to create file: %w", err)
+	}
+
+	defer func() {
+		if cerr := file.Close(); cerr != nil && err == nil {
+			err = cerr
+		}
+	}()
+
+	encoder := &png.Encoder{
+		CompressionLevel: png.BestCompression,
+	}
+	if err := encoder.Encode(file, finalImage); err != nil {
 		return fmt.Errorf("failed to save image: %w", err)
 	}
 
@@ -577,13 +638,13 @@ func truncateString(s string, maxLen int) string {
 }
 
 // generateReport creates the final markdown report.
-func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string) {
+func generateReport(reportDir string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetURL string, reportID string) {
 	log.Info("Generating report...")
 
 	targetIPv4, targetIPv6, targetGeo := resolveTargetInfo(targetURL)
 
 	var screenshots []string
-	if err := filepath.Walk(reportID, func(path string, info os.FileInfo, err error) error {
+	if err := filepath.Walk(reportDir, func(path string, info os.FileInfo, err error) error {
 		if err != nil {
 			log.Warn("Error walking directory", "path", path, "error", err)
 			return nil // Continue walking despite errors
@@ -596,11 +657,11 @@ func generateReport(reportID string, cfg *config.EvidenceConfig, accessInfo *uti
 		log.Warn("Failed to scan screenshots", "error", err)
 	}
 
-	if err := report.Generate(reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
+	if err := report.Generate(reportDir, reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
 		log.Errorf("Failed to generate report: %v", err)
 		log.Warn("Evidence collection completed but report generation failed")
 	} else {
-		log.Info("Report generated successfully", "path", filepath.Join(reportID, "Report.md"))
+		log.Info("Report generated successfully", "path", filepath.Join(reportDir, "Report.md"))
 	}
 }
 
@@ -615,7 +676,7 @@ func isPublicIP(addr netip.Addr) bool {
 	}
 	// IPv4: check for reserved ranges
 	if addr.Is4() {
-		return addr.IsUnspecified() == false
+		return !addr.IsUnspecified()
 	}
 	// IPv6: check for global unicast
 	if addr.Is6() {
@@ -768,4 +829,18 @@ func init() {
 	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
 	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", -1, "Idle timeout in seconds (overrides config)")
 	liteCmd.Flags().IntVar(&overallTimeout, "timeout", -1, "Overall page load timeout in seconds (overrides config)")
+}
+
+// createEvidenceSnapshot creates a snapshot of the evidence config with report_id included
+func createEvidenceSnapshot(cfg *config.EvidenceConfig, reportID string, snapshotPath string) error {
+	// Create a copy of the config to modify
+	snapshotCfg := *cfg
+
+	// If report_id is not set in the original config, add the generated one
+	if snapshotCfg.ReportID == "" {
+		snapshotCfg.ReportID = reportID
+	}
+
+	// Save the snapshot config with report_id
+	return config.SaveConfig(snapshotPath, &snapshotCfg)
 }
