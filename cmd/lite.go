@@ -657,7 +657,8 @@ func generateReport(reportDir string, cfg *config.EvidenceConfig, accessInfo *ut
 		log.Warn("Failed to scan screenshots", "error", err)
 	}
 
-	if err := report.Generate(reportDir, reportID, cfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
+	appCfg := appconfig.GetConfig()
+	if err := report.Generate(reportDir, reportID, cfg, appCfg, accessInfo, targetIPv4, targetIPv6, targetGeo, screenshots); err != nil {
 		log.Errorf("Failed to generate report: %v", err)
 		log.Warn("Evidence collection completed but report generation failed")
 	} else {
