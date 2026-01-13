@@ -8,9 +8,11 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	netmail "net/mail"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/log"
 	mail "github.com/xhit/go-simple-mail/v2"
@@ -37,7 +39,6 @@ func MarkdownRenderer() goldmark.Markdown {
 	)
 }
 
-// ReportContent holds the loaded report data
 type ReportContent struct {
 	ReportID       string // Pure Report ID (e.g., "MjAyNjAxMDgtMTc0NTQ0")
 	ReportDir      string // Report directory path (e.g., "report-MjAyNjAxMDgtMTc0NTQ0")
@@ -46,9 +47,7 @@ type ReportContent struct {
 	ScreenshotPath string
 }
 
-// LoadReportContent loads all necessary report data from the directory
 func LoadReportContent(reportDir string) (*ReportContent, error) {
-	// Read evidence.snapshot.yaml for report ID and screenshots
 	evidencePath := filepath.Join(reportDir, "evidence.snapshot.yaml")
 	evidenceFile, err := os.Open(evidencePath)
 	if err != nil {
@@ -96,21 +95,17 @@ func LoadReportContent(reportDir string) (*ReportContent, error) {
 	}, nil
 }
 
-// BuildEmailMessage creates an email.Message from an evidence report content
 func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySender bool) (*mail.Email, error) {
 	cfg := appconfig.GetConfig()
 
-	// Create placeholder context from report directory for From/Reply-To expansion
 	placeholderCtx, err := utils.NewPlaceholderContextFromReportDir(content.ReportDir)
 	if err != nil {
 		log.Warnf("Failed to create placeholder context from report directory: %v", err)
 		placeholderCtx = nil
 	}
 
-	// Expand and validate From address (supports placeholders)
 	fromAddress := cfg.Email.From
 	if fromAddress == "" {
-		// Fallback to legacy reporter.contact.email
 		fromAddress = cfg.Reporter.Contact.Email
 	}
 
@@ -124,8 +119,6 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 		return nil, fmt.Errorf("From email address not configured (email.from or reporter.contact.email)")
 	}
 
-	// Expand and validate Reply-To address (supports placeholders)
-	// Note: If Reply-To is not specified, we do NOT set it (RFC 5322: replies default to From)
 	replyToAddress := cfg.Email.ReplyTo
 	if replyToAddress != "" {
 		expandedReplyTo, err := utils.ExpandAndValidateEmailAddress(replyToAddress, placeholderCtx)
@@ -135,7 +128,6 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 		replyToAddress = expandedReplyTo
 	}
 
-	// Parse domain for Message-ID generation
 	senderUsername := "user"
 	senderDomain := "example.com"
 	if fromAddress != "" {
@@ -152,7 +144,6 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 	if fromAddress != "" {
 		m.SetFrom(fromAddress)
 	}
-	// Only set Reply-To if explicitly configured (RFC 5322: defaults to From if not present)
 	if replyToAddress != "" {
 		m.SetReplyTo(replyToAddress)
 	}
@@ -169,13 +160,13 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 	)
 	m.SetSubject(subject)
 
-	// Generate Message-ID
 	random := generateRandomString(7)
 	messageID := fmt.Sprintf("<%s#%s%%%s@%s>", senderUsername, content.ReportID, random, senderDomain)
 	m.AddHeader("Message-ID", messageID)
 	log.Debugf("Generated Message-ID: %s", messageID)
 
 	if includeHTML {
+		log.Debug("Building multipart/alternative email (HTML + Plain text)")
 		md := MarkdownRenderer()
 		var htmlBuf bytes.Buffer
 		if err := md.Convert(content.Body, &htmlBuf); err != nil {
@@ -185,6 +176,7 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 		m.SetBody(mail.TextHTML, htmlBuf.String())
 		m.AddAlternative(mail.TextPlain, string(content.Body))
 	} else {
+		log.Debug("Building text/plain email (Plain text only)")
 		m.SetBody(mail.TextPlain, string(content.Body))
 	}
 
@@ -198,12 +190,7 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 	return m, nil
 }
 
-// findScreenshot searches for a screenshot file matching user agents from evidence data
-// and returns the absolute file path to the screenshot. Returns an empty string if no
-// screenshot file is found or accessible. The search order prioritizes user agents
-// listed in evidence.UserAgents.
 func findScreenshot(reportDir string, evidence config.EvidenceConfig) string {
-	// Search for screenshot.png in each user agent directory
 	for _, ua := range evidence.UserAgents {
 		screenshotPath := filepath.Join(reportDir, ua.Name, "screenshot.png")
 		if _, err := os.Stat(screenshotPath); err == nil {
@@ -216,7 +203,6 @@ func findScreenshot(reportDir string, evidence config.EvidenceConfig) string {
 	return ""
 }
 
-// generateRandomString generates a random alphanumeric string
 func generateRandomString(length int) string {
 	const charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 	b := make([]byte, length)
@@ -226,7 +212,122 @@ func generateRandomString(length int) string {
 	return string(b)
 }
 
-// randomInt generates a random integer between min and max (exclusive)
 func randomInt(min, max int) int {
 	return min + rand.Intn(max-min)
+}
+
+func SaveEmailWithRecipients(msg *mail.Email, recipients Recipients, outputPath string) (string, error) {
+	if err := AddRecipientsToMessage(msg, recipients); err != nil {
+		return "", fmt.Errorf("failed to add recipients: %w", err)
+	}
+
+	emlBytes := msg.GetMessage()
+	dir := filepath.Dir(outputPath)
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", fmt.Errorf("failed to create directory %s: %w", dir, err)
+	}
+
+	// Write to file
+	if err := os.WriteFile(outputPath, []byte(emlBytes), 0644); err != nil {
+		return "", fmt.Errorf("failed to write EML file: %w", err)
+	}
+
+	absPath, err := filepath.Abs(outputPath)
+	if err != nil {
+		log.Warnf("failed to get absolute path: %v", err)
+		absPath = outputPath
+	}
+
+	log.Infof("Email saved to %s", absPath)
+	return absPath, nil
+}
+
+func LoadEmailFromEML(emlPath string) (*mail.Email, Recipients, error) {
+	file, err := os.Open(emlPath)
+	if err != nil {
+		return nil, Recipients{}, fmt.Errorf("failed to open EML file: %w", err)
+	}
+	defer func() {
+		if err := file.Close(); err != nil {
+			log.Warnf("failed to close EML file: %v", err)
+		}
+	}()
+
+	msg, err := netmail.ReadMessage(file)
+	if err != nil {
+		return nil, Recipients{}, fmt.Errorf("failed to parse EML file: %w", err)
+	}
+
+	recipients := Recipients{}
+	if toHeader := msg.Header.Get("To"); toHeader != "" {
+		addresses, err := netmail.ParseAddressList(toHeader)
+		if err == nil {
+			for _, addr := range addresses {
+				recipients.To = append(recipients.To, addr.Address)
+			}
+		}
+	}
+
+	if ccHeader := msg.Header.Get("Cc"); ccHeader != "" {
+		addresses, err := netmail.ParseAddressList(ccHeader)
+		if err == nil {
+			for _, addr := range addresses {
+				recipients.Cc = append(recipients.Cc, addr.Address)
+			}
+		}
+	}
+
+	if bccHeader := msg.Header.Get("Bcc"); bccHeader != "" {
+		addresses, err := netmail.ParseAddressList(bccHeader)
+		if err == nil {
+			for _, addr := range addresses {
+				recipients.Bcc = append(recipients.Bcc, addr.Address)
+			}
+		}
+	}
+
+	bodyBytes, err := io.ReadAll(msg.Body)
+	if err != nil {
+		return nil, Recipients{}, fmt.Errorf("failed to read email body: %w", err)
+	}
+
+	m := mail.NewMSG()
+	if from := msg.Header.Get("From"); from != "" {
+		addresses, err := netmail.ParseAddressList(from)
+		if err == nil && len(addresses) > 0 {
+			m.SetFrom(addresses[0].Address)
+		}
+	}
+
+	if replyTo := msg.Header.Get("Reply-To"); replyTo != "" {
+		addresses, err := netmail.ParseAddressList(replyTo)
+		if err == nil && len(addresses) > 0 {
+			m.SetReplyTo(addresses[0].Address)
+		}
+	}
+
+	if subject := msg.Header.Get("Subject"); subject != "" {
+		m.SetSubject(subject)
+	}
+
+	if messageID := msg.Header.Get("Message-ID"); messageID != "" {
+		m.AddHeader("Message-ID", messageID)
+	}
+
+	if date := msg.Header.Get("Date"); date != "" {
+		m.AddHeader("Date", date)
+	} else {
+		m.AddHeader("Date", time.Now().Format(time.RFC1123Z))
+	}
+
+	contentType := msg.Header.Get("Content-Type")
+	isHTML := strings.Contains(strings.ToLower(contentType), "text/html")
+
+	if isHTML {
+		m.SetBody(mail.TextHTML, string(bodyBytes))
+	} else {
+		m.SetBody(mail.TextPlain, string(bodyBytes))
+	}
+
+	return m, recipients, nil
 }

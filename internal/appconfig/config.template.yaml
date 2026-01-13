@@ -75,6 +75,8 @@ email:
   smtp:
     uri: "" # 例: "smtp://user@example.com:password@smtp.example.com:587" (認証情報のみ、プレースホルダ不可)
     secure: "" # "None", "SSL", "STARTTLS"
+    auth_type: "AUTO" # "AUTO", "PLAIN", "LOGIN", "CRAM-MD5" (AUTO推奨)
+    timeout: 30 # 秒 (SMTP接続タイムアウト、CLIフラグで上書き可能)
   mime_type: "text/plain" # "text/plain", "multipart/alternative" (HTMLへの変換は自動的に行います。)
 
   # セキュリティオプション (開発環境専用、詳細はドキュメント参照)
