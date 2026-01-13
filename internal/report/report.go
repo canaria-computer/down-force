@@ -9,6 +9,7 @@ import (
 	"text/template"
 	"time"
 
+	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/config"
 	"github.com/canaria-computer/down-force/internal/utils"
 )
@@ -41,12 +42,17 @@ type ReportData struct {
 	ScreenshotCount      int
 	HARCount             int
 	HTMLCount            int
-	AbuseContactsList    string
 	Notes                string
+	HasConsentConfig     bool
+	Disclosure           bool
+	ShareWithThirdParties  bool
+	IdentityToThirdParties bool
+	ShareWithSiteOwner     bool
+	IdentityToSiteOwner    bool
 }
 
 // Generate creates the Report.md file
-func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
+func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, appCfg *appconfig.AppConfig, accessInfo *utils.AccessInfo, targetIPv4, targetIPv6 string, targetGeo *utils.GeoIPInfo, screenshots []string) error {
 	now := time.Now()
 	localTime := now.Format(time.RFC3339)
 	utcTime := now.UTC().Format(time.RFC3339)
@@ -63,7 +69,7 @@ func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, acc
 		PhishingURL:          cfg.Target.URL,
 		AccessIPv4:           accessInfo.FromIPv4,
 		AccessIPv6:           accessInfo.FromIPv6,
-		AccessLocation:       accessInfo.Country, // Country only
+		AccessLocation:       accessInfo.Country,
 		AccessASN:            accessInfo.ASN,
 		AccessISP:            accessInfo.ISP,
 		AccessTimestamp:      accessTimestamp,
@@ -71,12 +77,22 @@ func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, acc
 		SingleUA:             "",
 		PhishingIPv4:         targetIPv4,
 		PhishingIPv6:         targetIPv6,
-		RedirectChainDetails: "", // Empty so it shows nothing (User requested to keep header but "don't display None")
+		RedirectChainDetails: "",
 		ScreenshotCount:      len(screenshots),
 		HARCount:             0,
 		HTMLCount:            0,
-		AbuseContactsList:    "", // Empty, section will be hidden
 		Notes:                cfg.Notes,
+	}
+
+	if appCfg != nil {
+		consent := appCfg.Reporter.Consent
+		hasAnyConsent := consent.Disclosure || consent.ShareWithThirdParties || consent.IdentityToThirdParties || consent.ShareWithSiteOwner || consent.IdentityToSiteOwner
+		data.HasConsentConfig = hasAnyConsent
+		data.Disclosure = consent.Disclosure
+		data.ShareWithThirdParties = consent.ShareWithThirdParties
+		data.IdentityToThirdParties = consent.IdentityToThirdParties
+		data.ShareWithSiteOwner = consent.ShareWithSiteOwner
+		data.IdentityToSiteOwner = consent.IdentityToSiteOwner
 	}
 
 	if data.UACount == 1 {
