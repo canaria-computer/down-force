@@ -9,7 +9,7 @@
 
 Dear Abuse Team,
 
-I am reporting a phishing site that is impersonating  [{{.Brand}}]({{.LegitimateURL}}) in an attempt to steal credentials.
+I am reporting a phishing site that is impersonating {{if .LegitimateURL}}[{{.Brand}}]({{.LegitimateURL}}){{else}}{{.Brand}}{{end}} in an attempt to steal credentials.
 Could you please review this case and take appropriate action?
 
 ## Target Information
@@ -44,6 +44,32 @@ Could you please review this case and take appropriate action?
 {{.RedirectChainDetails}}
 {{end}}
 
+{{if .HasConsentConfig}}## Information Sharing Policy
+
+This report is provided in good faith to support the investigation and mitigation of suspected phishing activity.
+
+### Disclosure Consent
+{{if .Disclosure}}- **Report Disclosure**: The reporter consents to the disclosure of this report.
+{{else}}- **Report Disclosure**: The reporter does NOT consent to the disclosure of this report.
+{{end}}
+
+### Third-Party Sharing
+{{if .ShareWithThirdParties}}- **Third-Party Sharing**: Information may be shared with relevant third parties (e.g., hosting providers, ISPs, or trusted security organizations) for abuse mitigation purposes.
+{{else}}- **Third-Party Sharing**: Information is NOT authorized to be shared with third parties beyond the receiving organization.
+{{end}}
+{{if .IdentityToThirdParties}}- **Reporter Identity to Third Parties**: Reporter identity and contact details may be shared with third parties.
+{{else}}- **Reporter Identity to Third Parties**: Reporter identity and contact details must NOT be disclosed to third parties.
+{{end}}
+
+### Site Owner Notification
+{{if .ShareWithSiteOwner}}- **Site Owner Notification**: Notification to the site owner regarding this report is permitted.
+{{if .IdentityToSiteOwner}}- **Reporter Identity to Site Owner**: Reporter identity and contact details may be shared with the site owner.
+{{else}}- **Reporter Identity to Site Owner**: Reporter identity and contact details must NOT be disclosed to the site owner.
+{{end}}
+{{else}}- **Site Owner Notification**: Notification to the site owner is NOT authorized.
+{{end}}
+{{end}}
+
 ## Evidence
 
 - **Screenshots:** {{.ScreenshotCount}} files captured
@@ -52,20 +78,15 @@ Could you please review this case and take appropriate action?
 {{end}}
 All evidence files are included in this report package.
 
-
 {{if or .Notes (ne .UACount 1)}}
 ## Notes
 
 {{if ne .UACount 1}}Testing was performed using multiple User-Agents.
 A representative screenshot is attached.
 Additional screenshots and evidence are available upon request.
-
 {{end}}{{.Notes}}
 {{end}}
-{{if .AbuseContactsList}}## Abuse Contacts
 
-{{.AbuseContactsList}}
-{{end}}
 ---
 
 **Note:**

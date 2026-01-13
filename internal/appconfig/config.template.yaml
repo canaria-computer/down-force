@@ -52,14 +52,15 @@ reporter:
     email: "" # 例: "contact@example.com"
     phone: "" # 例: "+1 234 567 8900"
 
-  # 同意・開示設定 (Report.md の法的文言/同意フラグ等に反映)
-  # これらはデフォルトですべてfalseです。通知や共有を行う場合はtrueに設定してください。
+  # 同意・開示設定 (Report.md の「Information Sharing Policy」セクションに反映)
+  # いずれかの設定がtrueの場合、レポートに「Information Sharing Policy」セクションが表示されます。
+  # true: 同意を明示 / false: 不同意を明示 / すべてfalse: セクション非表示
   consent:
-    disclosure: false # XARF: Disclosure (情報公開の可否)
-    share_with_third_parties: false # 第三者（ホスティング会社等）への共有に同意するか
-    identity_to_third_parties: false # 第三者への「報告者身元」の開示に同意するか
-    share_with_site_owner: false # 侵害サイト所有者への通知に同意するか
-    identity_to_site_owner: false # 侵害サイト所有者への「報告者身元」の開示に同意するか
+    disclosure: false # レポート開示への同意 (XARF: Disclosure)
+    share_with_third_parties: false # 第三者（ホスティング会社、ISP等）への情報共有に同意するか
+    identity_to_third_parties: false # 第三者への報告者身元の開示に同意するか
+    share_with_site_owner: false # サイト所有者への通知に同意するか
+    identity_to_site_owner: false # サイト所有者への報告者身元の開示に同意するか
 
 # メール設定
 email:
@@ -81,5 +82,5 @@ email:
 
   # セキュリティオプション (開発環境専用、詳細はドキュメント参照)
   security:
-    ignore_tls_errors: false # TLS証明書検証をスキップ (WARNING: 開発環境のみ)
-    allow_unsafe_html: false # HTMLサニタイゼーションを無効化 (WARNING: XSSリスク)
+    ignore_tls_errors: false # TLS証明書検証をスキップ
+    allow_unsafe_html: false # HTMLサニタイゼーションを無効化
