@@ -91,8 +91,8 @@ type ConsentConfig struct {
 }
 
 type EmailConfig struct {
-	From     string         `koanf:"from"`      // From email address (supports placeholders: {report_id}, {timestamp}, {date}, {time})
-	ReplyTo  string         `koanf:"reply_to"`  // Reply-To email address (supports placeholders)
+	From     string         `koanf:"from"`
+	ReplyTo  string         `koanf:"reply_to"`
 	IMAP     IMAPConfig     `koanf:"imap"`
 	SMTP     SMTPConfig     `koanf:"smtp"`
 	MimeType string         `koanf:"mime_type"`
@@ -103,26 +103,18 @@ type IMAPConfig struct {
 	URI         string `koanf:"uri"`
 	Secure      string `koanf:"secure"`
 	DraftFolder string `koanf:"draft_folder"`
-	Timeout     int    `koanf:"timeout"` // Connection timeout in seconds (default: 30)
+	Timeout     int    `koanf:"timeout"`
 }
 
 type SMTPConfig struct {
-	URI    string `koanf:"uri"`
-	Secure string `koanf:"secure"`
+	URI      string `koanf:"uri"`
+	Secure   string `koanf:"secure"`
+	AuthType string `koanf:"auth_type"`
+	Timeout  int    `koanf:"timeout"`
 }
 
-// SecurityConfig contains security-related options for email operations
 type SecurityConfig struct {
-	// IgnoreTLSErrors allows SMTP/IMAP connections to proceed even if TLS verification fails.
-	// WARNING: This disables certificate validation and should only be used for testing with
-	// self-signed certificates or in development environments. Do NOT use in production.
-	// Default: false (TLS verification is enforced)
 	IgnoreTLSErrors bool `koanf:"ignore_tls_errors"`
-
-	// AllowUnsafeHTML permits the embedding of potentially unsafe HTML in Markdown-generated emails.
-	// WARNING: When enabled, user-supplied or untrusted HTML content may be embedded without sanitization,
-	// potentially leading to XSS attacks or malicious content injection. Only enable if you trust the source
-	// of the HTML content. Default: false (unsafe HTML is sanitized/escaped)
 	AllowUnsafeHTML bool `koanf:"allow_unsafe_html"`
 }
 
@@ -138,7 +130,6 @@ func DefaultConfig() *AppConfig {
 			MaxRedirects:      20,
 			DisableImages:     false,
 			DisableJavaScript: false,
-			// Viewport defaults removed
 		},
 		Network: NetworkConfig{
 			Timeout:  30,
@@ -158,21 +149,17 @@ func DefaultConfig() *AppConfig {
 				DefangURLs: true,
 			},
 		},
-		Reporter: ReporterConfig{
-			// All defaults removed
-		},
+		Reporter: ReporterConfig{},
 		Email: EmailConfig{
 			IMAP: IMAPConfig{
-				DraftFolder: "INBOX.Drafts", // Kept as requested
-				Timeout:     30,              // Default timeout: 30 seconds
+				DraftFolder: "INBOX.Drafts",
+				Timeout:     30,
 			},
-			SMTP: SMTPConfig{
-				// Defaults removed
-			},
+			SMTP:     SMTPConfig{},
 			MimeType: "text/plain",
 			Security: SecurityConfig{
-				IgnoreTLSErrors: false, // TLS verification enforced by default
-				AllowUnsafeHTML: false, // HTML sanitization enforced by default
+				IgnoreTLSErrors: false,
+				AllowUnsafeHTML: false,
 			},
 		},
 	}
@@ -223,6 +210,7 @@ func LoadConfig(configPath string) (*AppConfig, error) {
 				"reporter.phone":       "reporter.contact.phone",
 				"downforce.proxy.url":  "network.proxy.url",
 				"downforce.output.dir": "output.default.directory",
+				"email.mime.type":      "email.mime_type",
 			}
 
 			if mappedKey, exists := aliasMap[key]; exists {
@@ -291,10 +279,9 @@ func ValidateConfig(cfg *AppConfig) []error {
 
 	validMimeTypes := map[string]bool{"text/plain": true, "multipart/alternative": true}
 	if !validMimeTypes[cfg.Email.MimeType] {
-		errs = append(errs, fmt.Errorf("email.mime-type must be one of: text/plain, multipart/alternative"))
+		errs = append(errs, fmt.Errorf("email.mime_type must be one of: text/plain, multipart/alternative"))
 	}
 
-	// Warn about security options in production
 	if cfg.Email.Security.IgnoreTLSErrors {
 		errs = append(errs, fmt.Errorf("SECURITY WARNING: email.security.ignore_tls_errors is enabled - TLS verification is disabled"))
 	}
