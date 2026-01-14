@@ -165,23 +165,25 @@ func performPreflightChecks(targetURL string, userAgents []config.UserAgentConfi
 }
 
 // generateReportID creates a unique report ID from config or UNIX timestamp.
-// Returns Report ID without "report-" prefix.
+// If configReportID is empty, returns "report-{timestamp}" format.
+// If configReportID is provided, returns it as-is.
 func generateReportID(configReportID string) string {
 	if configReportID != "" {
-		// Remove "report-" prefix if present (for compatibility)
-		return strings.TrimPrefix(configReportID, "report-")
+		// Use the specified report_id as-is
+		return configReportID
 	}
 
-	// Generate Base58-encoded UNIX timestamp
+	// Generate report-{timestamp} format for default case
 	ts := time.Now().Unix()
 	tsBytes := make([]byte, 8)
 	binary.BigEndian.PutUint64(tsBytes, uint64(ts))
-	return base58Encode(tsBytes)
+	return fmt.Sprintf("report-%s", base58Encode(tsBytes))
 }
 
-// getReportDir creates directory name from Report ID
+// getReportDir returns the directory name directly
+// (reportID is already in the correct format)
 func getReportDir(reportID string) string {
-	return fmt.Sprintf("report-%s", reportID)
+	return reportID
 }
 
 // base58Encode encodes bytes to Base58 string

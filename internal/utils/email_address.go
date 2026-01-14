@@ -16,20 +16,22 @@ type PlaceholderContext struct {
 }
 
 // NewPlaceholderContextFromReportDir creates a PlaceholderContext from a report directory name
-// Expected format: report-{REPORT_ID} (e.g., "report-MjAyNjAxMDgtMTc0NTQ0")
+// The directory name is used as the report ID.
+// If it starts with "report-", the prefix is removed for the report ID.
 func NewPlaceholderContextFromReportDir(reportDir string) (*PlaceholderContext, error) {
 	basename := filepath.Base(reportDir)
 
-	// Directory name must start with "report-"
-	if !strings.HasPrefix(basename, "report-") {
-		return nil, fmt.Errorf("invalid report directory format (expected 'report-*'): %s", basename)
+	if basename == "" {
+		return nil, fmt.Errorf("report directory name is empty")
 	}
 
-	// Extract Report ID by removing "report-" prefix
-	reportID := strings.TrimPrefix(basename, "report-")
-	
-	if reportID == "" {
-		return nil, fmt.Errorf("report ID is empty in directory: %s", basename)
+	// Extract Report ID: remove "report-" prefix if present
+	reportID := basename
+	if strings.HasPrefix(basename, "report-") {
+		reportID = strings.TrimPrefix(basename, "report-")
+		if reportID == "" {
+			return nil, fmt.Errorf("report ID is empty in directory: %s", basename)
+		}
 	}
 
 	return &PlaceholderContext{
