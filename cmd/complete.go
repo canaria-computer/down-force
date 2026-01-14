@@ -36,8 +36,9 @@ Examples:
   # Preview changes without modifying the file
   down-force complete evidence.yaml --dry-run
 `,
-	Args: cobra.ExactArgs(1),
-	Run:  runComplete,
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeEvidenceYAMLArg,
+	Run:               runComplete,
 }
 
 func init() {

@@ -265,8 +265,9 @@ Examples:
 Configuration:
   SMTP server settings must be configured before sending.
   Use 'down-force config email' for SMTP setup.`,
-	Args: cobra.ExactArgs(1),
-	Run:  runEmailResend,
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeEMLFileArg,
+	Run:               runEmailResend,
 }
 
 func init() {

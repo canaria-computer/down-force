@@ -43,6 +43,9 @@ var rootCmd = &cobra.Command{
 }
 
 func Execute() {
+	// Register all flag completion functions
+	RegisterAllCompletions()
+
 	err := rootCmd.Execute()
 	if err != nil {
 		os.Exit(1)
