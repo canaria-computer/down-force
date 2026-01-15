@@ -38,8 +38,9 @@ Examples:
   # Lenient validation (schema only)
   down-force validate evidence.yaml --lax
 `,
-	Args: cobra.ExactArgs(1),
-	Run:  runValidate,
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeEvidenceYAMLArg,
+	Run:               runValidate,
 }
 
 func init() {

@@ -27,25 +27,27 @@ func TestNewPlaceholderContextFromReportDir(t *testing.T) {
 			wantErr:      false,
 		},
 		{
-			name:         "valid custom report ID",
+			name:         "valid custom report ID with prefix",
 			reportDir:    "report-custom-id-123",
 			wantReportID: "custom-id-123",
 			wantErr:      false,
 		},
 		{
-			name:      "invalid format - no report- prefix",
-			reportDir: "MjAyNjAxMDgtMTc0NTQ0",
-			wantErr:   true,
+			name:         "custom report ID without prefix",
+			reportDir:    "custom-id-456",
+			wantReportID: "custom-id-456",
+			wantErr:      false,
 		},
 		{
-			name:      "invalid format - empty report ID",
+			name:      "invalid format - empty report ID with prefix only",
 			reportDir: "report-",
 			wantErr:   true,
 		},
 		{
-			name:      "invalid format - not a report directory",
-			reportDir: "some-other-directory",
-			wantErr:   true,
+			name:         "directory without prefix is valid",
+			reportDir:    "some-other-directory",
+			wantReportID: "some-other-directory",
+			wantErr:      false,
 		},
 	}
 

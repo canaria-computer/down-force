@@ -265,8 +265,9 @@ Examples:
 Configuration:
   SMTP server settings must be configured before sending.
   Use 'down-force config email' for SMTP setup.`,
-	Args: cobra.ExactArgs(1),
-	Run:  runEmailResend,
+	Args:              cobra.ExactArgs(1),
+	ValidArgsFunction: completeEMLFileArg,
+	Run:               runEmailResend,
 }
 
 func init() {
@@ -364,7 +365,7 @@ func runEmailDraft(cmd *cobra.Command, args []string) {
 	if emailDraftExport {
 		log.Info("Exporting draft as .eml file...")
 		log.Infof("HTML Sanitization: %v", !effectiveAllowHTML)
-		
+
 		if err := saveEmlFile(msg, reportDir); err != nil {
 			log.Errorf("Failed to save .eml file: %v", err)
 		} else {
@@ -641,7 +642,6 @@ func randomInt(min, max int) int {
 	return min + rand.Intn(max-min)
 }
 
-
 func runEmailSend(cmd *cobra.Command, args []string) {
 	cfg := appconfig.GetConfig()
 
@@ -786,13 +786,10 @@ func getReportDirectory(reportDir string) (string, error) {
 	}
 	var reportDirs []string
 	for _, entry := range entries {
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), "report-") {
-			hasFile, err := hasAnyFile(entry.Name())
-			if err != nil {
-				log.Error("Failed to check if directory is empty: %v", err)
-				return "", err
-			}
-			if hasFile {
+		if entry.IsDir() {
+			// Check if the directory contains Report.md (evidence report directory)
+			reportFile := filepath.Join(entry.Name(), "Report.md")
+			if _, err := os.Stat(reportFile); err == nil {
 				reportDirs = append(reportDirs, entry.Name())
 			}
 		}
