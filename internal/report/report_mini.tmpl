@@ -1,0 +1,16 @@
+{{if .ReportID}}Report ID: {{.ReportID}}
+{{end}}Created At: {{.GeneratedAt}}
+
+# Takedown Request
+
+Please review and take action if applicable.
+
+## Target Information
+
+- Phishing URL: {{.PhishingURL}}
+{{if .LegitimateURL}}- Legitimate URL: {{.LegitimateURL}}{{end}}
+{{if .Brand}}- Brand: {{.Brand}}{{end}}
+
+{{if .Notes}}## Notes
+{{.Notes}}
+{{end}}

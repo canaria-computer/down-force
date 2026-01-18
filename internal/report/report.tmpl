@@ -9,8 +9,10 @@
 
 Dear Abuse Team,
 
-I am reporting a phishing site that is impersonating {{if .LegitimateURL}}[{{.Brand}}]({{.LegitimateURL}}){{else}}{{.Brand}}{{end}} in an attempt to steal credentials.
-Could you please review this case and take appropriate action?
+{{if and .Brand .LegitimateURL}}I am reporting a phishing site that is impersonating [{{.Brand}}]({{.LegitimateURL}}) in an attempt to steal credentials.
+Could you please review this case and take appropriate action?{{else}}{{if .Brand}}I am reporting a phishing site that is impersonating {{.Brand}} in an attempt to steal credentials.
+Could you please review this case and take appropriate action?{{else}}I am reporting a suspected phishing site.
+Please review and take action if applicable.{{end}}{{end}}
 
 ## Target Information
 

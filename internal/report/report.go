@@ -17,6 +17,9 @@ import (
 //go:embed report.tmpl
 var reportTemplate string
 
+//go:embed report_mini.tmpl
+var reportMiniTemplate string
+
 // ReportData holds the data for the report template
 type ReportData struct {
 	ReportID             string
@@ -128,6 +131,49 @@ func Generate(reportDir string, reportID string, cfg *config.EvidenceConfig, app
 
 	if err := tmpl.Execute(f, data); err != nil {
 		return fmt.Errorf("failed to execute report template: %w", err)
+	}
+
+	return nil
+}
+
+// GenerateMini creates the Report_mini.md file
+func GenerateMini(reportDir string, reportID string, cfg *config.EvidenceConfig, appCfg *appconfig.AppConfig, accessInfo *utils.AccessInfo) error {
+	now := time.Now()
+	localTime := now.Format(time.RFC3339)
+	utcTime := now.UTC().Format(time.RFC3339)
+	generatedAt := fmt.Sprintf("%s / %s", localTime, utcTime)
+
+	accessTimestamp := accessInfo.Timestamp.Format(time.RFC3339) + " / " + accessInfo.Timestamp.UTC().Format(time.RFC3339)
+
+	data := ReportData{
+		ReportID:        reportID,
+		GeneratedAt:     generatedAt,
+		Brand:           cfg.Target.Brand,
+		LegitimateURL:   cfg.Target.LegitimateURL,
+		PhishingURL:     cfg.Target.URL,
+		AccessTimestamp: accessTimestamp,
+		Notes:           cfg.Notes,
+	}
+
+	// Create mini report file
+	reportPath := filepath.Join(reportDir, "Report_mini.md")
+	f, err := os.Create(reportPath)
+	if err != nil {
+		return fmt.Errorf("failed to create mini report file: %w", err)
+	}
+	defer func() {
+		if cerr := f.Close(); cerr != nil && cerr != os.ErrClosed {
+			err = errors.Join(err, cerr)
+		}
+	}()
+
+	tmpl, err := template.New("report_mini").Parse(reportMiniTemplate)
+	if err != nil {
+		return fmt.Errorf("failed to parse mini report template: %w", err)
+	}
+
+	if err := tmpl.Execute(f, data); err != nil {
+		return fmt.Errorf("failed to execute mini report template: %w", err)
 	}
 
 	return nil

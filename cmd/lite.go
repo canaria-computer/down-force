@@ -66,6 +66,7 @@ var (
 	configPath      string
 	browserPath     string
 	noComplete      bool
+	noMiniReport    bool
 	idleTimeout     int
 	overallTimeout  int
 )
@@ -666,6 +667,15 @@ func generateReport(reportDir string, cfg *config.EvidenceConfig, accessInfo *ut
 	} else {
 		log.Info("Report generated successfully", "path", filepath.Join(reportDir, "Report.md"))
 	}
+
+	if !noMiniReport {
+		if err := report.GenerateMini(reportDir, reportID, cfg, appCfg, accessInfo); err != nil {
+			log.Errorf("Failed to generate mini report: %v", err)
+			log.Warn("Full report generated but mini report generation failed")
+		} else {
+			log.Info("Mini report generated successfully", "path", filepath.Join(reportDir, "Report_mini.md"))
+		}
+	}
 }
 
 // isPublicIP checks if the IP address is a public unicast address.
@@ -830,6 +840,7 @@ func init() {
 	liteCmd.Flags().StringVarP(&configPath, "config", "c", "evidence.yaml", "Path to evidence.yaml config file")
 	liteCmd.Flags().StringVarP(&browserPath, "browser", "b", "", "Path to browser executable")
 	liteCmd.Flags().BoolVar(&noComplete, "no-complete", false, "Disable auto-completion of user agent strings in config file")
+	liteCmd.Flags().BoolVar(&noMiniReport, "no-mini-report", false, "Disable mini report generation")
 	liteCmd.Flags().IntVar(&idleTimeout, "idle-timeout", -1, "Idle timeout in seconds (overrides config)")
 	liteCmd.Flags().IntVar(&overallTimeout, "timeout", -1, "Overall page load timeout in seconds (overrides config)")
 }
