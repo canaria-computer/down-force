@@ -20,6 +20,8 @@ import (
 	"github.com/yuin/goldmark/extension"
 	"github.com/yuin/goldmark/renderer/html"
 
+	plaintextextractor "github.com/huantt/plaintext-extractor"
+
 	"github.com/canaria-computer/down-force/internal/appconfig"
 	"github.com/canaria-computer/down-force/internal/config"
 	"github.com/canaria-computer/down-force/internal/utils"
@@ -177,7 +179,12 @@ func BuildEmailMessage(content *ReportContent, includeHTML bool, allowEmptySende
 		m.AddAlternative(mail.TextPlain, string(content.Body))
 	} else {
 		log.Debug("Building text/plain email (Plain text only)")
-		m.SetBody(mail.TextPlain, string(content.Body))
+		markdownExtractor := plaintextextractor.NewMarkdownExtractor()
+		plainText, err := markdownExtractor.PlainText(string(content.Body))
+		if err != nil {
+			return nil, fmt.Errorf("failed to extract plain text from markdown: %w", err)
+		}
+		m.SetBody(mail.TextPlain, *plainText)
 	}
 
 	if content.ScreenshotPath != "" {

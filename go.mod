@@ -49,6 +49,7 @@ require (
 	github.com/go-test/deep v1.1.1 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
 	github.com/gorilla/css v1.0.1 // indirect
+	github.com/huantt/plaintext-extractor v1.1.0 // indirect
 	github.com/knadh/koanf/maps v0.1.2 // indirect
 	github.com/likexian/gokit v0.25.15 // indirect
 	github.com/mattn/go-localereader v0.0.1 // indirect
